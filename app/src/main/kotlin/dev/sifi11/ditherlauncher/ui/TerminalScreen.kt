@@ -1,0 +1,268 @@
+package dev.sifi11.ditherlauncher.ui
+
+import android.graphics.Typeface
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.termux.terminal.TerminalSession
+import com.termux.view.TerminalView
+import com.termux.view.TerminalViewClient
+import design.dither.components.CircleIconButton
+import design.dither.components.DitherChip
+import design.dither.components.EmptyState
+import design.dither.components.MenuItem
+import design.dither.components.PillButton
+import design.dither.components.PopupMenu
+import design.dither.components.tappable
+import design.dither.dither.Illustration
+import design.dither.theme.Dither
+import design.dither.theme.DitherColors
+import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.terminal.TermTab
+
+@Composable
+fun TerminalScreen(app: DitherApp, navigator: Navigator) {
+    val terminals = app.terminals
+    val colors = Dither.colors
+    LaunchedEffect(app.linux.ready) {
+        if (app.linux.ready && terminals.tabs.isEmpty()) terminals.open()
+    }
+    val keys = remember { ExtraKeys() }
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().imePadding().navigationBarsPadding()) {
+        TabBar(app, navigator)
+        val tab = terminals.current
+        if (!app.linux.ready) {
+            EmptyState(Illustration.Stack, "Ubuntu isn't ready yet", "The terminal opens once setup finishes.", actionLabel = "Go home", onAction = { navigator.tab(Route.Home) })
+            return@Column
+        }
+        if (tab == null) {
+            EmptyState(Illustration.Stack, "No terminals open", "Open a shell, or an agent.", actionLabel = "New shell", onAction = { terminals.open() })
+            return@Column
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp)) {
+            TerminalPane(app, tab, keys, colors)
+        }
+        ExtraKeyRow(app, keys)
+    }
+}
+
+@Composable
+private fun TabBar(app: DitherApp, navigator: Navigator) {
+    val terminals = app.terminals
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Home) })
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            terminals.tabs.forEach { tab ->
+                DitherChip(
+                    (if (tab.finished) "◌ " else "") + tab.title.take(22),
+                    tab == terminals.current,
+                    { terminals.current = tab },
+                )
+            }
+        }
+        val items = buildList {
+            add(MenuItem("New shell", Glyphs.Terminal) { terminals.open() })
+            app.agents.installedAgents.forEach { spec -> add(MenuItem(spec.name, Glyphs.Agent) { app.openAgent(spec.id) }) }
+            add(MenuItem("Linux display", Glyphs.Display) { navigator.push(Route.Display) })
+        }
+        PopupMenu(menu, { menu = false }, items) {
+            CircleIconButton(Icons.Rounded.Add, "New tab", { menu = true })
+        }
+        terminals.current?.let { CircleIconButton(Icons.Rounded.Close, "Close tab", { terminals.close(it) }) }
+    }
+}
+
+/** Sticky Ctrl and Alt from the key row, read by the terminal for the next key. */
+class ExtraKeys {
+    var ctrl by mutableStateOf(false)
+    var alt by mutableStateOf(false)
+    var view: TerminalView? = null
+}
+
+@Composable
+private fun TerminalPane(app: DitherApp, tab: TermTab, keys: ExtraKeys, colors: DitherColors) {
+    val density = LocalDensity.current
+    val textPx = with(density) { app.settings.terminalTextSp.dp.toPx() }.toInt()
+    AndroidView(
+        factory = { context ->
+            TerminalView(context).apply {
+                setTypeface(Typeface.MONOSPACE)
+                isFocusableInTouchMode = true
+                keepScreenOn = false
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        update = { view ->
+            keys.view = view
+            view.setTerminalViewClient(ViewClient(app, tab, keys, view))
+            view.setTextSize(textPx)
+            applyColors(view, colors)
+            if (view.currentSession !== tab.session) {
+                view.attachSession(tab.session)
+                tab.view = view
+                // Hardware keyboards type straight into the terminal, without a tap first.
+                view.post { view.requestFocus() }
+            }
+        },
+    )
+    DisposableEffect(tab) {
+        onDispose { if (tab.view === keys.view) tab.view = null }
+    }
+}
+
+/** Dither's colours for the terminal: quiet, desaturated ANSI that sits on the palette's own background. */
+private fun applyColors(view: TerminalView, colors: DitherColors) {
+    val dark = intArrayOf(
+        0xFF1E242E.toInt(), 0xFFD99A92.toInt(), 0xFF9DC2B0.toInt(), 0xFFD8C79A.toInt(), 0xFFA9C1D9.toInt(), 0xFFC4A9D9.toInt(), 0xFF9CCBCF.toInt(), 0xFFC8CED8.toInt(),
+        0xFF4A5566.toInt(), 0xFFEBB3AC.toInt(), 0xFFB5D6C6.toInt(), 0xFFE8DAB2.toInt(), 0xFFC3D5E7.toInt(), 0xFFD7C2E6.toInt(), 0xFFB7DEE1.toInt(), 0xFFF0F3F7.toInt(),
+    )
+    val light = intArrayOf(
+        0xFF2A313B.toInt(), 0xFFA2483D.toInt(), 0xFF3C6E57.toInt(), 0xFF8A6A1C.toInt(), 0xFF39546E.toInt(), 0xFF6A4A85.toInt(), 0xFF2F6B72.toInt(), 0xFFB9C2CE.toInt(),
+        0xFF5D6878.toInt(), 0xFFB85C50.toInt(), 0xFF4C8569.toInt(), 0xFF9E7E2C.toInt(), 0xFF4A6A8A.toInt(), 0xFF7E5C9C.toInt(), 0xFF3D8189.toInt(), 0xFF6F7A8A.toInt(),
+    )
+    view.setColors(colors.text.toArgb(), colors.bg.toArgb(), colors.accent.toArgb(), if (colors.isDark) dark else light)
+}
+
+private class ViewClient(val app: DitherApp, val tab: TermTab, val keys: ExtraKeys, val view: TerminalView) : TerminalViewClient {
+    override fun onScale(scale: Float): Float {
+        if (scale < 0.9f || scale > 1.1f) {
+            val next = (app.settings.terminalTextSp * scale).coerceIn(8f, 24f)
+            app.settings.terminalTextSp = next
+            view.setTextSize((next * view.resources.displayMetrics.density).toInt())
+            return 1f
+        }
+        return scale
+    }
+
+    override fun onSingleTapUp(e: MotionEvent) {
+        view.requestFocus()
+        view.context.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
+    }
+
+    override fun shouldBackButtonBeMappedToEscape() = false
+    override fun shouldEnforceCharBasedInput() = true
+    override fun shouldUseCtrlSpaceWorkaround() = false
+    override fun isTerminalViewSelected() = true
+    override fun copyModeChanged(copyMode: Boolean) {}
+
+    override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
+        if (tab.finished && keyCode == KeyEvent.KEYCODE_ENTER) {
+            app.terminals.close(tab)
+            return true
+        }
+        return false
+    }
+
+    override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
+    override fun onLongPress(event: MotionEvent) = false
+
+    override fun readControlKey(): Boolean = keys.ctrl.also { if (it) keys.ctrl = false }
+    override fun readAltKey(): Boolean = keys.alt.also { if (it) keys.alt = false }
+    override fun readShiftKey() = false
+    override fun readFnKey() = false
+    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession) = false
+    override fun onEmulatorSet() {}
+    override fun logError(tag: String?, message: String?) {}
+    override fun logWarn(tag: String?, message: String?) {}
+    override fun logInfo(tag: String?, message: String?) {}
+    override fun logDebug(tag: String?, message: String?) {}
+    override fun logVerbose(tag: String?, message: String?) {}
+    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {}
+    override fun logStackTrace(tag: String?, e: Exception?) {}
+}
+
+private sealed interface Key {
+    val label: String
+    data class Code(override val label: String, val keyCode: Int) : Key
+    data class Char(override val label: String, val cp: Int) : Key
+    data object Ctrl : Key { override val label = "CTRL" }
+    data object Alt : Key { override val label = "ALT" }
+}
+
+private val row = listOf(
+    Key.Code("ESC", KeyEvent.KEYCODE_ESCAPE), Key.Code("TAB", KeyEvent.KEYCODE_TAB), Key.Ctrl, Key.Alt,
+    Key.Char("-", '-'.code), Key.Char("/", '/'.code), Key.Char("|", '|'.code), Key.Char("~", '~'.code),
+    Key.Code("←", KeyEvent.KEYCODE_DPAD_LEFT), Key.Code("↓", KeyEvent.KEYCODE_DPAD_DOWN),
+    Key.Code("↑", KeyEvent.KEYCODE_DPAD_UP), Key.Code("→", KeyEvent.KEYCODE_DPAD_RIGHT),
+    Key.Code("HOME", KeyEvent.KEYCODE_MOVE_HOME), Key.Code("END", KeyEvent.KEYCODE_MOVE_END),
+    Key.Code("PGUP", KeyEvent.KEYCODE_PAGE_UP), Key.Code("PGDN", KeyEvent.KEYCODE_PAGE_DOWN),
+)
+
+@Composable
+private fun ExtraKeyRow(app: DitherApp, keys: ExtraKeys) {
+    val colors = Dither.colors
+    Row(
+        Modifier.fillMaxWidth().background(colors.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        row.forEach { key ->
+            val on = (key == Key.Ctrl && keys.ctrl) || (key == Key.Alt && keys.alt)
+            Text(
+                key.label,
+                Modifier.widthIn(min = 44.dp).height(38.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (on) colors.accent else colors.raised)
+                    .tappable({
+                        val view = keys.view ?: return@tappable
+                        when (key) {
+                            Key.Ctrl -> keys.ctrl = !keys.ctrl
+                            Key.Alt -> keys.alt = !keys.alt
+                            is Key.Code -> {
+                                val mod = (if (keys.ctrl) com.termux.terminal.KeyHandler.KEYMOD_CTRL else 0) or (if (keys.alt) com.termux.terminal.KeyHandler.KEYMOD_ALT else 0)
+                                keys.ctrl = false
+                                keys.alt = false
+                                view.handleKeyCode(key.keyCode, mod)
+                            }
+                            is Key.Char -> {
+                                val ctrl = keys.ctrl
+                                val alt = keys.alt
+                                keys.ctrl = false
+                                keys.alt = false
+                                view.inputCodePoint(key.cp, ctrl, alt)
+                            }
+                        }
+                    }, scale = 0.92f)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                style = Dither.type.monoSmall,
+                color = if (on) colors.onAccent else colors.text,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+

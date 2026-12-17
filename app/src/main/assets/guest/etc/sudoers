@@ -1,0 +1,2 @@
+# Dither Launcher: the dither user is the phone's owner, so sudo asks for no password.
+dither ALL=(ALL:ALL) NOPASSWD: ALL

@@ -1,0 +1,5 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- An 8x8 Bayer ramp falling off to the right, inside the safe zone. -->
+    <path android:fillColor="#E6EAF0" android:pathData="M30,30h6v6h-6zM42,30h6v6h-6zM54,30h6v6h-6zM66,30h6v6h-6zM36,36h6v6h-6zM48,36h6v6h-6zM60,36h6v6h-6zM30,42h6v6h-6zM42,42h6v6h-6zM54,42h6v6h-6zM36,48h6v6h-6zM48,48h6v6h-6zM30,54h6v6h-6zM42,54h6v6h-6zM36,60h6v6h-6zM30,66h6v6h-6zM30,36h6v6h-6zM30,48h6v6h-6zM30,60h6v6h-6zM36,42h6v6h-6zM36,54h6v6h-6zM42,36h6v6h-6zM36,30h6v6h-6zM48,30h6v6h-6z" />
+    <path android:fillColor="#A9C1D9" android:pathData="M60,60h18v18h-18z" />
+</vector>

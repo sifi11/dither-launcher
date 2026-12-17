@@ -1,0 +1,29 @@
+#!/bin/bash
+# dither: talk to Dither Launcher, the Android home screen this Ubuntu runs inside.
+# Every command is sent to the launcher, which answers in plain text. `dither help` lists them.
+sock=/run/dither/bridge.sock
+if [[ ! -S $sock ]]; then
+    echo "dither: the launcher isn't listening (is Dither Launcher running?)" >&2
+    exit 69
+fi
+# `dither copy` with no text copies what's piped in.
+if [[ ${1:-} == copy && $# -eq 1 && ! -t 0 ]]; then
+    set -- copy "$(cat)"
+fi
+body=$(jq -cn --arg cwd "$PWD" '{cwd: $cwd, args: $ARGS.positional}' --args -- "$@")
+# The body goes on stdin, so arguments never appear in a process list.
+out=$(curl -sS --unix-socket "$sock" -w '\n%{http_code}' -H 'Content-Type: application/json' \
+    --data-binary @- http://launcher/v1 <<<"$body") || exit 70
+code=${out##*$'\n'}
+text=${out%$'\n'*}
+if [[ $code == 200 ]]; then
+    [[ -n $text ]] && printf '%s\n' "$text"
+    exit 0
+fi
+[[ -n $text ]] && printf '%s\n' "$text" >&2
+case $code in
+    400) exit 64 ;;
+    403) exit 77 ;;
+    404) exit 66 ;;
+    *) exit 1 ;;
+esac

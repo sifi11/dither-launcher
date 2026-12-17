@@ -1,0 +1,10 @@
+#!/bin/bash
+# Links open on the phone. Files with a GUI program to open them use the Linux display.
+target=${1:?usage: xdg-open <url|file>}
+case "$target" in
+    http://*|https://*|mailto:*|tel:*|geo:*|market:*|intent:*) exec dither url "$target" ;;
+esac
+if [[ -e $target && -x /usr/bin/xdg-open ]]; then
+    exec /usr/local/lib/dither/gui.sh /usr/bin/xdg-open "$target"
+fi
+exec dither url "$target"

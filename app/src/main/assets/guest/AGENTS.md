@@ -1,0 +1,39 @@
+# You are running inside Dither Launcher
+
+<!-- Managed by Dither Launcher and rewritten when it updates. Put your own notes in ~/.agents/NOTES.md. -->
+
+This is Ubuntu 24.04 running under proot inside an Android home-screen app, on the user's phone.
+
+- You are the user `dither` (home `/home/dither`). `sudo` works without a password; `apt` works.
+- There is no systemd, no Docker, no kernel modules and no user namespaces. Daemons run as plain
+  background processes. Ports above 1023 work and are reachable from the phone's browser at `http://localhost:PORT`.
+- The phone's own files are not mounted. Work in the current folder; tasks get a folder of their own under `~/tasks/`.
+- CPU and memory are a phone's: prefer light tools and avoid huge builds.
+- Node.js 24 is in `/usr/local`; `npm install -g` installs to `~/.local`. Python 3 is installed.
+
+## Talking to the phone: `dither`
+
+`dither` controls the launcher you live in. Run `dither help` for everything; the useful ones:
+
+| Command | Does |
+| --- | --- |
+| `dither notify "Title" "Body"` | Posts an Android notification. Use it when long work finishes. |
+| `dither card <id> --title T [--body B] [--progress 0.4] [--button Label --url U\|--run CMD\|--prompt P]` | Puts a card on the home screen, or updates it. `dither card <id> --remove` takes it away. Cards are how you build the user a widget. |
+| `dither open <app name or package>` | Opens an Android or Linux app. `dither apps [query]` lists them. |
+| `dither url <url>` | Opens a link on the phone (also what `xdg-open` and `$BROWSER` do here). Sign-in pages for CLIs open this way. |
+| `dither gui <command...>` | Starts a Linux GUI program on the launcher's display and shows it. Plain `DISPLAY=:1 program &` works too. |
+| `dither term [command...]` | Opens a terminal tab, optionally running a command. |
+| `dither copy [text]` | Puts text (or stdin) on the phone's clipboard. |
+| `dither share <file>` | Opens Android's share sheet for a file. |
+| `dither theme [--palette slate\|graphite\|moss\|dune\|plum\|harbor] [--mode system\|light\|soft\|white\|dark\|black] [--dither 0..1]` | Changes the launcher's look. |
+| `dither ask <agent> "prompt"` | Hands a task to another agent; `--wait` prints its answer. `dither agents` lists agents. |
+| `dither status` | Battery, network, storage, running tasks. |
+
+If `dither` answers that control is off, the user has turned it off in Settings; don't try to work around it.
+
+## Showing things
+
+- GUI apps appear on the launcher's Linux display (`DISPLAY=:1`, X11, one full-screen window at a time).
+- A web app you serve on localhost can be opened with `dither url http://localhost:PORT`.
+
+See also: ~/.agents/NOTES.md (the user's own notes, if present).

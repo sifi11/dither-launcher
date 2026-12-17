@@ -1,0 +1,159 @@
+package dev.sifi11.ditherlauncher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.toArgb
+import design.dither.components.FloatingNav
+import design.dither.components.NavDestination
+import design.dither.components.OverlayScaffold
+import design.dither.components.ToastHost
+import design.dither.components.ToastState
+import design.dither.theme.Dither
+import design.dither.theme.DitherTheme
+import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
+import dev.sifi11.ditherlauncher.linux.LinuxState
+
+sealed interface Route {
+    data object Home : Route
+    data object Apps : Route
+    data object Agents : Route
+    data object Terminal : Route
+    data object Display : Route
+    data object Settings : Route
+    data object Tasks : Route
+    data class Task(val id: String) : Route
+}
+
+private val tabs = listOf(Route.Home, Route.Apps, Route.Agents, Route.Terminal)
+
+/** Where the launcher is. The first entry is always a tab; screens stack above it. */
+class Navigator {
+    val stack = mutableStateListOf<Route>(Route.Home)
+    val current get() = stack.last()
+
+    fun tab(route: Route) {
+        stack.clear()
+        stack.add(route)
+    }
+
+    fun push(route: Route) {
+        if (current == route) return
+        stack.remove(route)
+        stack.add(route)
+    }
+
+    fun back(): Boolean {
+        if (stack.size > 1) {
+            stack.removeAt(stack.lastIndex)
+            return true
+        }
+        if (current != Route.Home) {
+            tab(Route.Home)
+            return true
+        }
+        return false
+    }
+}
+
+@Composable
+fun Root(app: DitherApp, navigator: Navigator) {
+    val settings = app.settings
+    DitherTheme(palette = settings.paletteValue, mode = settings.modeValue, ditherIntensity = settings.dither) {
+        val toasts = remember { ToastState() }
+        // The Linux desktop behind windows takes the launcher's background.
+        app.display.desktopColor = "#%06X".format(Dither.colors.bg.toArgb() and 0xFFFFFF)
+        val linuxState by app.linux.state.collectAsState()
+        LaunchedEffect(Unit) {
+            UiBus.events.collect { event ->
+                when (event) {
+                    is UiEvent.Toast -> toasts.show(event.text)
+                    is UiEvent.ShowRun -> navigator.push(Route.Task(event.id))
+                    is UiEvent.ShowTerminal -> {
+                        app.terminals.get(event.id)?.let { app.terminals.current = it }
+                        navigator.tab(Route.Terminal)
+                    }
+                    UiEvent.ShowDisplay -> navigator.push(Route.Display)
+                    UiEvent.ShowHome -> navigator.tab(Route.Home)
+                }
+            }
+        }
+        BackHandler(enabled = true) { navigator.back() }
+
+        val setup = !settings.onboarded || linuxState is LinuxState.Failed && !app.linux.paths.root.isDirectory
+        val route = navigator.current
+        val showNav = !setup && route in tabs && route != Route.Terminal
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+        OverlayScaffold(
+            Modifier.fillMaxSize().background(Dither.colors.bg),
+            foreground = {
+                Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (showNav && !imeVisible) 12.dp else 0.dp)) {
+                    ToastHost(toasts, Modifier.padding(bottom = 8.dp))
+                    if (showNav && !imeVisible) {
+                        FloatingNav(
+                            listOf(
+                                NavDestination("Home", Glyphs.Home),
+                                NavDestination("Apps", Glyphs.Apps),
+                                NavDestination("Agents", Glyphs.Agent),
+                                NavDestination("Terminal", Glyphs.Terminal),
+                            ),
+                            tabs.indexOf(route).coerceAtLeast(0),
+                            { navigator.tab(tabs[it]) },
+                        )
+                    }
+                }
+            },
+        ) {
+            if (setup) {
+                SetupScreen(app)
+                return@OverlayScaffold
+            }
+            AnimatedContent(
+                route,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                contentKey = { it::class },
+                label = "route",
+            ) { shown ->
+                Box(Modifier.fillMaxSize()) {
+                    when (shown) {
+                        Route.Home -> HomeScreen(app, navigator)
+                        Route.Apps -> AppsScreen(app, navigator)
+                        Route.Agents -> AgentsScreen(app, navigator)
+                        Route.Terminal -> TerminalScreen(app, navigator)
+                        Route.Display -> DisplayScreen(app, navigator)
+                        Route.Settings -> SettingsScreen(app, navigator)
+                        Route.Tasks -> TasksScreen(app, navigator)
+                        is Route.Task -> TaskScreen(app, navigator, shown.id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Bottom padding that clears the floating nav, for scrolling screens under it. */
+val NavClearance = 104.dp

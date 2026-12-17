@@ -1,0 +1,215 @@
+package dev.sifi11.ditherlauncher.ui
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.net.Uri
+import android.os.StatFs
+import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import design.dither.components.DitherChip
+import design.dither.components.DitherDialog
+import design.dither.components.DitherSheet
+import design.dither.components.DitherSwitch
+import design.dither.components.ListRow
+import design.dither.components.PillButton
+import design.dither.components.PillStyle
+import design.dither.components.ScreenHeader
+import design.dither.components.SectionHeader
+import design.dither.components.SegmentedTabs
+import design.dither.dither.ditherScrollEdges
+import design.dither.theme.Dither
+import design.dither.theme.DitherPalette
+import design.dither.theme.ThemeMode
+import design.dither.theme.label
+import dev.sifi11.ditherlauncher.BuildConfig
+import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.linux.LinuxState
+import kotlinx.coroutines.launch
+
+private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGHT, "Soft" to ThemeMode.SOFT, "White" to ThemeMode.WHITE, "Dark" to ThemeMode.DARK, "Black" to ThemeMode.BLACK)
+
+@Composable
+fun SettingsScreen(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    val context = LocalContext.current
+    val list = rememberLazyListState()
+    var keys by remember { mutableStateOf(false) }
+    var erase by remember { mutableStateOf(false) }
+    var licenses by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenHeader("Settings", onBack = { navigator.back() }, large = true)
+        LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = 48.dp)) {
+            item { SectionHeader("Look") }
+            item {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DitherPalette.entries.forEach { p -> DitherChip(p.label, s.paletteValue == p, { s.palette = p.name }) }
+                }
+            }
+            item { SegmentedTabs(modes.map { it.first }, modes.indexOfFirst { it.second == s.modeValue }.coerceAtLeast(0), { s.mode = modes[it].second.name }) }
+            item { Toggle("Dithering", "The pixel layer: fades, backdrops and edges in Bayer dots", s.dither > 0f) { s.dither = if (it) 1f else 0f } }
+            item { Toggle("Dithered icons", "Draw app icons in one colour through the dither matrix", s.ditheredIcons) { s.ditheredIcons = it } }
+            item { Toggle("Clock on the home screen", null, s.showClock) { s.showClock = it } }
+
+            item { SectionHeader("Agents") }
+            item {
+                Toggle("Act without asking", "Tasks edit files and run commands in Ubuntu on their own. They can't reach the phone's own files.", s.autoApprove) { s.autoApprove = it }
+            }
+            item {
+                Toggle("Let agents control the launcher", "Through `dither`: open apps and links, notify, add home cards, change the theme", s.bridgeControl) { s.bridgeControl = it }
+            }
+            item { ListRow("Keys and environment", supporting = "API keys and variables every agent and shell gets", onClick = { keys = true }) }
+            item { ListRow("Manage agents", supporting = "${app.agents.installedAgents.size} installed", onClick = { navigator.tab(Route.Agents) }) }
+
+            item { SectionHeader("Linux") }
+            item {
+                val state = app.linux.state.value
+                val free = StatFs(context.filesDir.path).availableBytes shr 30
+                ListRow(
+                    "Ubuntu 24.04 LTS",
+                    supporting = when (state) {
+                        LinuxState.Ready -> "Ready · $free GB free on the phone"
+                        is LinuxState.Working -> state.step
+                        is LinuxState.Failed -> "${state.step} failed"
+                        LinuxState.Missing -> "Not installed"
+                    },
+                )
+            }
+            item {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Repair", { app.linux.repair() }, style = PillStyle.Secondary, compact = true, enabled = app.linux.state.value !is LinuxState.Working)
+                    PillButton("Erase Ubuntu", { erase = true }, style = PillStyle.Danger, compact = true)
+                }
+            }
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    Text("Linux display scale", style = Dither.type.bodyStrong, color = Dither.colors.text)
+                    Text("Phone pixels per Linux pixel. Bigger is easier to tap.", style = Dither.type.small, color = Dither.colors.textSecondary)
+                }
+            }
+            item {
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1f, 1.5f, 2f, 2.5f, 3f).forEach { v -> DitherChip("${v}×".replace(".0×", "×"), s.displayScale == v, { s.displayScale = v }) }
+                }
+            }
+            item { Toggle("Trackpad mode", "Drag to move a cursor instead of touching directly", s.displayTrackpad) { s.displayTrackpad = it } }
+
+            item { SectionHeader("Launcher") }
+            item {
+                ListRow("Make Dither your home screen", onClick = {
+                    val roles = context.getSystemService(RoleManager::class.java)
+                    val intent = if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) roles.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                    else Intent(AndroidSettings.ACTION_HOME_SETTINGS)
+                    runCatching { (context as android.app.Activity).startActivityForResult(intent, 1) }
+                })
+            }
+            item { ListRow("Android settings", onClick = { app.apps.openSystemSettings() }) }
+            item {
+                ListRow(
+                    "Keep Linux running in the background",
+                    supporting = "Android 12+ may stop long tasks. Allow unrestricted battery use for the launcher.",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+                        }
+                    },
+                )
+            }
+            item { SectionHeader("About") }
+            item { ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = "Built with the Dither design system", onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sifi11/dither-launcher"))) }) }
+            item { ListRow("Open-source licences", onClick = { licenses = true }) }
+        }
+    }
+
+    if (keys) KeysSheet(app) { keys = false }
+    if (erase) {
+        DitherDialog({ erase = false }, "Erase Ubuntu?", buttons = {
+            PillButton("Cancel", { erase = false }, Modifier.weight(1f), style = PillStyle.Secondary)
+            PillButton("Erase", {
+                erase = false
+                app.display.stop()
+                app.terminals.tabs.toList().forEach { app.terminals.close(it) }
+                scope.launch { app.linux.erase() }
+            }, Modifier.weight(1f), style = PillStyle.Danger)
+        }) {
+            Text("Everything in it goes: agents, their sign-ins, task folders and Linux apps. Your Android apps are untouched.", style = Dither.type.body, color = Dither.colors.textSecondary)
+        }
+    }
+    if (licenses) {
+        DitherSheet({ licenses = false }) {
+            Text("Licences", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
+            LogBox(context.assets.open("NOTICE.md").bufferedReader().readText(), Modifier.padding(16.dp).heightIn(max = 480.dp))
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun Toggle(title: String, supporting: String?, value: Boolean, onChange: (Boolean) -> Unit) {
+    ListRow(title, supporting = supporting, onClick = { onChange(!value) }, trailing = { DitherSwitch(value, null, Modifier.padding(end = 12.dp)) })
+}
+
+@Composable
+private fun KeysSheet(app: DitherApp, onDismiss: () -> Unit) {
+    val file = app.linux.paths.host("/home/dither/.config/dither/env")
+    var text by remember { mutableStateOf(runCatching { file.readText() }.getOrDefault("")) }
+    val colors = Dither.colors
+    DitherSheet(onDismiss) { close ->
+        Column(Modifier.imePadding()) {
+            Text("Keys and environment", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
+            Text(
+                "One KEY=value per line, like ANTHROPIC_API_KEY=… or OPENAI_API_KEY=…. Stored only inside Ubuntu on this phone, readable by the launcher alone.",
+                Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary,
+            )
+            BasicTextField(
+                text, { text = it },
+                Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+                    .border(1.dp, colors.hairline, RoundedCornerShape(14.dp)).padding(12.dp),
+                textStyle = Dither.type.mono.copy(color = colors.text),
+                cursorBrush = SolidColor(colors.accent),
+            )
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Save", {
+                    file.parentFile?.mkdirs()
+                    file.writeText(text.trimEnd() + "\n")
+                    android.system.Os.chmod(file.path, 0x180)
+                    close {}
+                })
+                PillButton("Cancel", { close {} }, style = PillStyle.Ghost)
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
