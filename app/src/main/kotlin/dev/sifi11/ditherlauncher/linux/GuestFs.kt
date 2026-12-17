@@ -20,7 +20,7 @@ class GuestFs(private val paths: GuestPaths) {
             val host = paths.host(next)
             val stat = runCatching { Os.lstat(host.path) }.getOrNull() ?: return null
             current = if (OsConstants.S_ISLNK(stat.st_mode)) {
-                val target = Os.readlink(host.path)
+                val target = paths.guestTarget(Os.readlink(host.path))
                 val absolute = if (target.startsWith("/")) target else "$current/$target"
                 val rest = parts.drop(i + 1).joinToString("/")
                 return resolve(if (rest.isEmpty()) absolute else "$absolute/$rest", depth + 1)

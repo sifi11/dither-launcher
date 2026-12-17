@@ -186,6 +186,10 @@ object DesktopEntries {
         }
         if (values["Type"] != "Application") return null
         if (values["NoDisplay"] == "true" || values["Hidden"] == "true") return null
+        // Settings panels of desktop environments, and entries only meant for one desktop.
+        val categories = values["Categories"].orEmpty().split(';')
+        if ("DesktopSettings" in categories || categories.any { it.endsWith("SettingsDialog") }) return null
+        if (values.containsKey("OnlyShowIn")) return null
         val exec = values["Exec"] ?: return null
         val name = values["Name"] ?: return null
         if (id in skip) return null

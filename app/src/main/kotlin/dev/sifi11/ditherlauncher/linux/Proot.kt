@@ -27,6 +27,21 @@ class GuestPaths(context: Context) {
     /** The host file behind an absolute guest path. Does not follow guest symlinks. */
     fun host(guestPath: String): File = File(root, guestPath.trimStart('/'))
 
+    /** The root as the host may spell it: /data/user/0/<pkg> and /data/data/<pkg> are the same place. */
+    private val rootSpellings = listOf(root.path, root.canonicalPath, root.path.replace("/data/user/0/", "/data/data/")).distinct()
+
+    /**
+     * A symlink target as the guest sees it. proot's hard-link emulation (link2symlink) writes
+     * symlinks that hold host paths into the rootfs; those map back to guest paths here.
+     */
+    fun guestTarget(target: String): String {
+        for (prefix in rootSpellings) {
+            if (target == prefix) return "/"
+            if (target.startsWith("$prefix/")) return target.removePrefix(prefix)
+        }
+        return target
+    }
+
     companion object {
         const val GUEST_RUN = "/run/dither"
     }

@@ -11,9 +11,21 @@ android {
         applicationId = "dev.sifi11.ditherlauncher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
+        versionCode = (System.getenv("DITHER_VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    // Release signing comes from the environment (CI secrets or a local keystore). Without it a
+    // release build falls back to the debug key, so it still installs for testing.
+    val keystore = System.getenv("DITHER_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = keystore
+            storeType = "pkcs12"
+            storePassword = System.getenv("DITHER_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DITHER_KEY_ALIAS") ?: "dither"
+            keyPassword = System.getenv("DITHER_KEYSTORE_PASSWORD")
+        }
     }
     buildTypes {
         debug {
@@ -23,6 +35,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures { buildConfig = true }

@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Agent catalogue is valid
+        run: python3 -c "import json; a=json.load(open('app/src/main/assets/agents/agents.json')); print(len(a['agents']), 'agents')"
+      - name: Guest scripts parse
+        run: for f in app/src/main/assets/guest/lib/*.sh app/src/main/assets/guest/bin/*; do bash -n "$f" || exit 1; done
+      - name: Unit tests
+        run: ./gradlew --no-daemon :terminal:testDebugUnitTest :rfb:test :app:testDebugUnitTest
+      - name: Build debug APK
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dither-launcher-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build signed release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.DITHER_KEYSTORE_B64 }}
+          DITHER_KEYSTORE_PASSWORD: ${{ secrets.DITHER_KEYSTORE_PASSWORD }}
+          DITHER_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            export DITHER_KEYSTORE="$RUNNER_TEMP/release.p12"
+          fi
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "dither-launcher-${GITHUB_REF_NAME}.apk"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "dither-launcher-${GITHUB_REF_NAME}.apk" --generate-notes --title "Dither Launcher $GITHUB_REF_NAME"

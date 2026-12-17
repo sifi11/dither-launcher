@@ -110,10 +110,12 @@ fun Root(app: DitherApp, navigator: Navigator) {
 
         OverlayScaffold(
             Modifier.fillMaxSize().background(Dither.colors.bg),
-            foreground = {
-                Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (showNav && !imeVisible) 12.dp else 0.dp)) {
+            foreground = { blocked ->
+                // Sheets and dialogs cover the nav rather than sit under it.
+                val nav = showNav && !imeVisible && !blocked
+                Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (nav) 12.dp else 0.dp)) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
-                    if (showNav && !imeVisible) {
+                    if (nav) {
                         FloatingNav(
                             listOf(
                                 NavDestination("Home", Glyphs.Home),

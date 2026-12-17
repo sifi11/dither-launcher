@@ -248,7 +248,8 @@ class Commands(private val app: DitherApp) {
                 "update" -> agents.update(id)
                 else -> agents.uninstall(id)
             }
-            return ok("${args[0].replaceFirstChar { it.uppercase() }}ing $id; watch it in the Agents tab.")
+            val doing = mapOf("install" to "Installing", "update" to "Updating", "remove" to "Removing").getValue(args[0])
+            return ok("$doing $id; watch it in the Agents tab, or run `dither agents` to check.")
         }
         return ok(agents.catalog.joinToString("\n") { spec ->
             val state = when (val s = agents.status[spec.id]) {

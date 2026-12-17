@@ -41,6 +41,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import design.dither.components.CircleIconButton
 import design.dither.components.CircleStyle
@@ -93,6 +94,8 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             Text(
                 "${spec?.name ?: run.agentId} · ${run.dir.replace("/home/dither", "~")}",
                 style = Dither.type.mono, color = colors.textTertiary, maxLines = 1,
+                // Without this a long folder name wraps at the slash and the line shows only "~/tasks/".
+                softWrap = false, overflow = TextOverflow.Ellipsis,
             )
         }
         LazyColumn(

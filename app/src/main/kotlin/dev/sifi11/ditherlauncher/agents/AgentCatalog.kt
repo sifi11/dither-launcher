@@ -52,31 +52,34 @@ object AgentCatalog {
         return AgentSpec(
             id = o.getString("id"),
             name = o.getString("name"),
-            vendor = o.optString("vendor"),
-            summary = o.optString("summary"),
-            homepage = o.optString("homepage"),
+            vendor = o.text("vendor"),
+            summary = o.text("summary"),
+            homepage = o.text("homepage"),
             bin = o.getString("bin"),
             aptPackages = o.strings("aptPackages").orEmpty(),
             needsNode = o.optBoolean("needsNode"),
             install = o.getString("install"),
-            update = o.optString("update").ifEmpty { o.getString("install") },
-            uninstall = o.optString("uninstall"),
+            update = o.text("update").ifEmpty { o.getString("install") },
+            uninstall = o.text("uninstall"),
             versionCmd = o.strings("versionCmd") ?: listOf(o.getString("bin"), "--version"),
-            login = AgentLogin(login.strings("cmd"), login.optString("hint"), login.strings("env").orEmpty(), login.strings("authFiles").orEmpty()),
+            login = AgentLogin(login.strings("cmd"), login.text("hint"), login.strings("env").orEmpty(), login.strings("authFiles").orEmpty()),
             interactive = o.strings("interactive") ?: listOf(o.getString("bin")),
             interactivePrompt = o.strings("interactivePrompt"),
             resume = o.strings("resume"),
             oneshot = oneshot,
             oneshotAuto = o.strings("oneshotAuto") ?: oneshot,
             oneshotResume = oneshotResume,
-            oneshotResumeAuto = o.strings("oneshotResumeAuto") ?: oneshotResume,
+            oneshotResumeAuto = o.strings("oneshotAutoResume") ?: o.strings("oneshotResumeAuto") ?: oneshotResume,
             env = o.optJSONObject("env")?.let { e -> e.keys().asSequence().associateWith { e.getString(it) } }.orEmpty(),
-            setup = o.optString("setup").ifEmpty { null },
-            instructionsFile = o.optString("instructionsFile").ifEmpty { null },
+            setup = o.text("setup").ifEmpty { null },
+            instructionsFile = o.text("instructionsFile").ifEmpty { null },
             downloadMb = o.optInt("approxDownloadMb"),
             installedMb = o.optInt("approxInstalledMb"),
         )
     }
+
+    /** Like optString, except that a JSON null is "" rather than the word "null". */
+    private fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key)
 
     private fun JSONObject.strings(key: String): List<String>? {
         val array: JSONArray = optJSONArray(key) ?: return null

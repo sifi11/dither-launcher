@@ -1,0 +1,124 @@
+<h1 align="center">Dither Launcher</h1>
+
+<p align="center">
+  An agent-first Android home screen with a real Ubuntu inside it.<br>
+  Ask an agent from the home screen, install agents in one tap, run Linux terminal and desktop apps.<br>
+  Built on the <a href="https://github.com/sifi11/dither-design">Dither design system</a>.
+</p>
+
+<table>
+<tr>
+<td><img src="docs/images/home.png" alt="Home screen with a card made by an agent"></td>
+<td><img src="docs/images/agents.png" alt="Agent store"></td>
+<td><img src="docs/images/task.png" alt="A task an agent is working on"></td>
+</tr>
+<tr>
+<td><img src="docs/images/terminal.png" alt="Ubuntu terminal"></td>
+<td><img src="docs/images/display.png" alt="A Linux GUI app on the Linux display"></td>
+<td><img src="docs/images/apps.png" alt="Android and Linux apps in one drawer"></td>
+</tr>
+</table>
+
+## What it is
+
+Dither Launcher replaces your phone's home screen. The home screen is a prompt: type what you want, and an agent does it inside a full **Ubuntu 24.04** that lives in the app, then reports back as a task you can follow, reply to, or open in a terminal. Agents can reach back out to the phone through the `dither` command: post notifications, open apps and links, put live cards on your home screen, and change the launcher's look.
+
+No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.github.io/) from inside the launcher.
+
+| | |
+|---|---|
+| **Agents** | Claude Code, Pi, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor CLI, Muse Code and Grok CLI, each one tap to install, update, sign in or remove. Pick a default, or tap the agent mark in the prompt bar to choose another. |
+| **Tasks** | Every prompt becomes a task with its own folder in `~/tasks/`. Answers stream in, follow-up replies continue the same session, and a notification tells you when work finishes while you are elsewhere. |
+| **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with an extra-keys row, Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. |
+| **Linux display** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) run on an X11 display drawn right in the launcher: touch or trackpad mode, on-screen keyboard, a window switcher, and resolution that follows your screen. |
+| **One drawer** | Android and Linux apps together, searchable from the home screen. A small Linux app store installs curated apps or anything from apt. |
+| **Dither** | Six palettes × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
+
+## Install
+
+Download the APK from [Releases](../../releases), install it, and press Home → **Dither Launcher** → *Always*.
+
+On first start the launcher downloads Ubuntu Base (about 30 MB, checked against its SHA-256), unpacks it, and installs the essentials plus Node.js 24 and the display packages. That is about 700 MB to download and 3 GB on disk, and a few minutes on Wi-Fi. You pick the agents to install on the same screen, and can use the launcher while it works.
+
+Requires Android 10 or newer, arm64 or x86_64.
+
+### Agents
+
+| Agent | By | Install | Sign in |
+|---|---|---|---|
+| Claude Code | Anthropic | native installer | `claude` (browser) or `ANTHROPIC_API_KEY` |
+| Pi | Earendil | npm `@earendil-works/pi-coding-agent` | `/login` in pi, or a provider API key |
+| Codex | OpenAI | npm `@openai/codex` | `codex login --device-auth` or `OPENAI_API_KEY` |
+| Antigravity CLI | Google | native installer (`agy`) | Google account in the browser |
+| OpenCode | Anomaly | npm `@opencode/cli` (free models built in) | `opencode auth login` or a provider API key |
+| GitHub Copilot CLI | GitHub | npm `@github/copilot` | `/login` (device code) or `GH_TOKEN` |
+| Cursor CLI | Cursor | native installer (`cursor-agent`) | `cursor-agent login` or `CURSOR_API_KEY` |
+| Muse Code | Meta | native installer (`muse`) | Meta account in the browser |
+| Grok CLI | xAI | native installer | `grok login` or `XAI_API_KEY` |
+
+Open **Agents**, tap **Install**, then **Sign in**: the agent's login runs in a terminal and any browser step opens on the phone. API keys can instead go in *Settings → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
+
+With *Act without asking* on (the default), tasks run each agent in its own no-prompts mode: the agent can edit files and run commands in Ubuntu without asking. Ubuntu cannot see the phone's own files. Turn it off to have agents answer without acting.
+
+## The `dither` command
+
+Inside Ubuntu, `dither` talks to the launcher over a Unix socket. Agents are told about it in `~/.agents/AGENTS.md` (linked to where each agent looks, such as `~/.claude/CLAUDE.md`).
+
+```
+dither status                         battery, network, storage, tasks
+dither notify "Done" "Built the site"  an Android notification
+dither card weather --title "12°" --body "Rain at 4" --button Radar --url https://…
+dither open firefox                   any Android or Linux app
+dither url http://localhost:8000      a link on the phone (also xdg-open, $BROWSER)
+dither gui gimp photo.png             a GUI app on the Linux display
+dither term htop                      a terminal tab
+dither copy < notes.txt               the phone's clipboard
+dither share report.pdf               Android's share sheet
+dither theme --palette moss --mode dark
+dither ask codex "review this diff" --wait
+dither agents install grok
+```
+
+*Settings → Let agents control the launcher* turns the controlling commands off.
+
+## How it works
+
+```
+app/        the launcher (Kotlin, Jetpack Compose, Dither)
+  linux/      Ubuntu rootfs: download, verify, unpack, provision; proot launch
+  agents/     the agent catalogue, installs, and headless task runs
+  bridge/     the `dither` socket server (HTTP over a Unix socket)
+  display/    Xvnc session + framebuffer view with touch and IME input
+  terminal/   terminal tabs on the Termux emulator
+  assets/guest/ scripts and config copied into Ubuntu
+terminal/   terminal emulator and view, from Termux (Apache-2.0)
+rfb/        a small RFB (VNC) client in plain Kotlin
+tools/      fetch-proot.sh: the pinned Termux proot binaries in jniLibs
+```
+
+- **PRoot** is shipped as `libproot.so` in the native library directory, the one place Android 10+ lets an app execute its own files. Guest programs are loaded by proot itself, so they need no exec permission.
+- **The display** is TigerVNC's `Xvnc` with openbox, listening only on a Unix socket in the app's private storage, so nothing on the network can reach it. The launcher's RFB client draws it into a view and sends touch, mouse, scroll and keys.
+- **Tasks** call each agent's non-interactive mode (`claude -p`, `codex exec`, `opencode run`, …) through a small runner, and resume the agent's own session for follow-ups.
+- A **foreground service** holds Ubuntu while something runs in it, because Android freezes cached apps.
+
+## Build
+
+```sh
+./tools/fetch-proot.sh     # once: proot for arm64 and x86_64 into app/src/main/jniLibs
+./gradlew :app:assembleDebug
+```
+
+JDK 17 and the Android SDK (platform 36). The Dither library comes from JitPack.
+
+Release builds are signed when `DITHER_KEYSTORE` (a PKCS#12 file) and `DITHER_KEYSTORE_PASSWORD` are set, and otherwise with the debug key. Pushing a `v*` tag builds and publishes a release.
+
+## Limits
+
+- No systemd, Docker, snaps, Flatpak, FUSE or kernel modules: proot is not a VM.
+- Programs run more slowly than natively, most of all ones that start many processes (`apt`, `npm install`).
+- `xterm` cannot get a terminal under proot; use the launcher's terminal (TUI apps open there) instead.
+- No GPU acceleration on the Linux display.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Bundled and downloaded components keep their own licences, listed in [NOTICE.md](NOTICE.md) and in *Settings → Licences*.

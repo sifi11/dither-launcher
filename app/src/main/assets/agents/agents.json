@@ -1,0 +1,761 @@
+{
+ "version": 1,
+ "agents": [
+  {
+   "id": "claude",
+   "name": "Claude Code",
+   "vendor": "Anthropic",
+   "summary": "Anthropic's coding agent for the terminal.",
+   "homepage": "https://claude.com/claude-code",
+   "bin": "claude",
+   "aptPackages": [],
+   "needsNode": false,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Claude Code (native build)\"\ncurl -fsSL https://claude.ai/install.sh | bash\necho \"==> Installed: $(claude --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Claude Code (native build)\"\ncurl -fsSL https://claude.ai/install.sh | bash\necho \"==> Installed: $(claude --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Claude Code\"\nrm -f \"$HOME/.local/bin/claude\"\nrm -rf \"$HOME/.local/share/claude\" \"$HOME/.claude/downloads\" \"$HOME/.cache/claude\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "claude",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "claude",
+     "auth",
+     "login"
+    ],
+    "hint": "Pick Claude subscription, copy the URL it prints into the phone browser, sign in, then paste the code the page shows back into the terminal. For API billing use 'claude auth login --console' or set ANTHROPIC_API_KEY.",
+    "env": [
+     "ANTHROPIC_API_KEY"
+    ],
+    "authFiles": [
+     "~/.claude/.credentials.json",
+     "~/.claude.json"
+    ]
+   },
+   "interactive": [
+    "claude"
+   ],
+   "interactivePrompt": [
+    "claude",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "claude",
+    "--continue"
+   ],
+   "oneshot": [
+    "claude",
+    "-p",
+    "--output-format",
+    "text",
+    "--permission-prompts",
+    "none",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "claude",
+    "-p",
+    "--output-format",
+    "text",
+    "--permission-mode",
+    "bypassPermissions",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": [
+    "claude",
+    "-p",
+    "--continue",
+    "--output-format",
+    "text",
+    "--permission-prompts",
+    "none",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAutoResume": [
+    "claude",
+    "-p",
+    "--continue",
+    "--output-format",
+    "text",
+    "--permission-mode",
+    "bypassPermissions",
+    "--",
+    "{prompt}"
+   ],
+   "env": {},
+   "setup": null,
+   "instructionsFile": "~/.claude/CLAUDE.md",
+   "approxDownloadMb": 121,
+   "approxInstalledMb": 328
+  },
+  {
+   "id": "pi",
+   "name": "Pi",
+   "vendor": "Earendil",
+   "summary": "A small, hackable terminal coding agent that works with many model providers.",
+   "homepage": "https://github.com/earendil-works/pi",
+   "bin": "pi",
+   "aptPackages": [],
+   "needsNode": true,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\nnode -e 'const [a,b]=process.versions.node.split(\".\").map(Number);process.exit(a>22||(a===22&&b>=19)?0:1)' || { echo \"Pi needs Node >= 22.19, found $(node --version)\" >&2; exit 1; }\necho \"==> Installing Pi (@earendil-works/pi-coding-agent) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @earendil-works/pi-coding-agent@latest\necho \"==> Installed: $(pi --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\nnode -e 'const [a,b]=process.versions.node.split(\".\").map(Number);process.exit(a>22||(a===22&&b>=19)?0:1)' || { echo \"Pi needs Node >= 22.19, found $(node --version)\" >&2; exit 1; }\necho \"==> Installing Pi (@earendil-works/pi-coding-agent) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @earendil-works/pi-coding-agent@latest\necho \"==> Installed: $(pi --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Pi\"\nnpm uninstall -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @earendil-works/pi-coding-agent || true\nrm -f \"$HOME/.local/bin/pi\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "pi",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "pi"
+    ],
+    "hint": "Pi opens its chat screen: type /login, choose a provider, and follow the URL or device code it shows (open the URL in the phone browser). Or export a provider API key.",
+    "env": [
+     "ANTHROPIC_API_KEY",
+     "OPENAI_API_KEY",
+     "GEMINI_API_KEY",
+     "OPENROUTER_API_KEY"
+    ],
+    "authFiles": [
+     "~/.pi/agent/auth.json"
+    ]
+   },
+   "interactive": [
+    "pi"
+   ],
+   "interactivePrompt": [
+    "pi",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "pi",
+    "--continue"
+   ],
+   "oneshot": [
+    "pi",
+    "-p",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "pi",
+    "-p",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": [
+    "pi",
+    "-p",
+    "--continue",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAutoResume": [
+    "pi",
+    "-p",
+    "--continue",
+    "--",
+    "{prompt}"
+   ],
+   "env": {},
+   "setup": null,
+   "instructionsFile": "~/.pi/agent/AGENTS.md",
+   "approxDownloadMb": 33,
+   "approxInstalledMb": 166
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "vendor": "OpenAI",
+   "summary": "OpenAI's coding agent for the terminal.",
+   "homepage": "https://github.com/openai/codex",
+   "bin": "codex",
+   "aptPackages": [],
+   "needsNode": true,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Codex (@openai/codex) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @openai/codex@latest\necho \"==> Installed: $(codex --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Codex (@openai/codex) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @openai/codex@latest\necho \"==> Installed: $(codex --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Codex\"\nnpm uninstall -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @openai/codex || true\nrm -f \"$HOME/.local/bin/codex\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "codex",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "codex",
+     "login",
+     "--device-auth"
+    ],
+    "hint": "It prints a URL and a one-time code. Open the URL in the phone browser, sign in with ChatGPT and enter the code. Avoid plain 'codex login': it waits for a localhost callback.",
+    "env": [
+     "CODEX_API_KEY",
+     "OPENAI_API_KEY"
+    ],
+    "authFiles": [
+     "~/.codex/auth.json"
+    ]
+   },
+   "interactive": [
+    "codex",
+    "--sandbox",
+    "danger-full-access",
+    "--ask-for-approval",
+    "on-request"
+   ],
+   "interactivePrompt": [
+    "codex",
+    "--sandbox",
+    "danger-full-access",
+    "--ask-for-approval",
+    "on-request",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "codex",
+    "--sandbox",
+    "danger-full-access",
+    "--ask-for-approval",
+    "on-request",
+    "resume",
+    "--last"
+   ],
+   "oneshot": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--sandbox",
+    "danger-full-access",
+    "--color",
+    "never",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--color",
+    "never",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--sandbox",
+    "danger-full-access",
+    "--color",
+    "never",
+    "resume",
+    "--last",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAutoResume": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--dangerously-bypass-approvals-and-sandbox",
+    "--color",
+    "never",
+    "resume",
+    "--last",
+    "--",
+    "{prompt}"
+   ],
+   "env": {},
+   "setup": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\ncfg=\"$HOME/.codex/config.toml\"\nmkdir -p \"$HOME/.codex\"\n# Codex's own sandbox needs user namespaces, which proot does not have. Turn only the sandbox off, keep approvals.\nif ! grep -qE '^[[:space:]]*sandbox_mode[[:space:]]*=' \"$cfg\" 2>/dev/null; then\n  tmp=\"$cfg.tmp.$$\"\n  { printf 'sandbox_mode = \"danger-full-access\"\\n'\n    grep -qE '^[[:space:]]*approval_policy[[:space:]]*=' \"$cfg\" 2>/dev/null || printf 'approval_policy = \"on-request\"\\n'\n    printf '\\n'\n    [ -f \"$cfg\" ] && cat \"$cfg\"; true; } > \"$tmp\"\n  mv \"$tmp\" \"$cfg\"\n  echo \"==> Wrote sandbox_mode/approval_policy to $cfg\"\nelse\n  echo \"==> $cfg already sets sandbox_mode, left alone\"\nfi\n",
+   "instructionsFile": "~/.codex/AGENTS.md",
+   "approxDownloadMb": 158,
+   "approxInstalledMb": 408
+  },
+  {
+   "id": "antigravity",
+   "name": "Antigravity CLI",
+   "vendor": "Google",
+   "summary": "Google's Antigravity coding agent (the agy command).",
+   "homepage": "https://antigravity.google/cli",
+   "bin": "agy",
+   "aptPackages": [],
+   "needsNode": false,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Antigravity CLI (agy)\"\n# The vendor script exits early when agy exists, so remove it first.\nrm -f \"$HOME/.local/bin/agy\"\ncurl -fsSL https://antigravity.google/cli/install.sh | bash\n# The vendor script appends a PATH line to shell startup files on every run; the launcher sets PATH itself, so drop it.\nfor f in \"$HOME/.bashrc\" \"$HOME/.profile\" \"$HOME/.zshrc\"; do\n  [ -f \"$f\" ] && sed -i '/^# Added by Antigravity CLI installer$/,+1d' \"$f\" || true\ndone\necho \"==> Installed: $(agy --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Antigravity CLI (agy)\"\n# The vendor script exits early when agy exists, so remove it first.\nrm -f \"$HOME/.local/bin/agy\"\ncurl -fsSL https://antigravity.google/cli/install.sh | bash\n# The vendor script appends a PATH line to shell startup files on every run; the launcher sets PATH itself, so drop it.\nfor f in \"$HOME/.bashrc\" \"$HOME/.profile\" \"$HOME/.zshrc\"; do\n  [ -f \"$f\" ] && sed -i '/^# Added by Antigravity CLI installer$/,+1d' \"$f\" || true\ndone\necho \"==> Installed: $(agy --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Antigravity CLI\"\nrm -f \"$HOME/.local/bin/agy\"\nrm -rf \"$HOME/.cache/antigravity\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "agy",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "agy",
+     "login",
+     "--no-browser"
+    ],
+    "hint": "It prints a Google sign-in URL. Open it in the phone browser, sign in, copy the authorization code the page shows and paste it back into the terminal.",
+    "env": [],
+    "authFiles": [
+     "~/.gemini/antigravity-cli/"
+    ]
+   },
+   "interactive": [
+    "agy"
+   ],
+   "interactivePrompt": [
+    "agy",
+    "--prompt-interactive={prompt}"
+   ],
+   "resume": [
+    "agy",
+    "--continue"
+   ],
+   "oneshot": [
+    "agy",
+    "--print={prompt}"
+   ],
+   "oneshotAuto": [
+    "agy",
+    "--dangerously-skip-permissions",
+    "--print={prompt}"
+   ],
+   "oneshotResume": [
+    "agy",
+    "--continue",
+    "--print={prompt}"
+   ],
+   "oneshotAutoResume": [
+    "agy",
+    "--continue",
+    "--dangerously-skip-permissions",
+    "--print={prompt}"
+   ],
+   "env": {},
+   "setup": null,
+   "instructionsFile": "~/.gemini/GEMINI.md",
+   "approxDownloadMb": 114,
+   "approxInstalledMb": 329
+  },
+  {
+   "id": "opencode",
+   "name": "OpenCode",
+   "vendor": "Anomaly",
+   "summary": "Open source coding agent that works with many providers and has free models built in.",
+   "homepage": "https://opencode.ai",
+   "bin": "opencode",
+   "aptPackages": [],
+   "needsNode": true,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing OpenCode (@opencode/cli) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @opencode/cli@latest\n# proot fakes the hard link the package's postinstall makes (bin/opencode.exe) as a symlink to a hidden\n# \".l2s.*\" file that can end up missing. If so, copy a real platform binary over it.\nt=\"$HOME/.local/lib/node_modules/@opencode/cli/bin/opencode.exe\"\nif ! \"$HOME/.local/bin/opencode\" --version >/dev/null 2>&1; then\n  echo \"==> opencode launcher is not runnable, repairing (proot hard-link workaround)\"\n  for d in \"$HOME\"/.local/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-*/; do\n    b=\"${d%/}/bin/opencode\"\n    if [ -f \"$b\" ] && [ ! -L \"$b\" ] && \"$b\" --version >/dev/null 2>&1; then\n      rm -f \"$t\"; cp \"$b\" \"$t\"; chmod 755 \"$t\"; echo \"==> copied $b\"; break\n    fi\n  done\nfi\n\"$HOME/.local/bin/opencode\" --version >/dev/null 2>&1 || { echo \"OpenCode installed but does not run\" >&2; exit 1; }\necho \"==> Installed: $(opencode --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing OpenCode (@opencode/cli) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @opencode/cli@latest\n# proot fakes the hard link the package's postinstall makes (bin/opencode.exe) as a symlink to a hidden\n# \".l2s.*\" file that can end up missing. If so, copy a real platform binary over it.\nt=\"$HOME/.local/lib/node_modules/@opencode/cli/bin/opencode.exe\"\nif ! \"$HOME/.local/bin/opencode\" --version >/dev/null 2>&1; then\n  echo \"==> opencode launcher is not runnable, repairing (proot hard-link workaround)\"\n  for d in \"$HOME\"/.local/lib/node_modules/@opencode/cli/node_modules/@opencode/cli-linux-*/; do\n    b=\"${d%/}/bin/opencode\"\n    if [ -f \"$b\" ] && [ ! -L \"$b\" ] && \"$b\" --version >/dev/null 2>&1; then\n      rm -f \"$t\"; cp \"$b\" \"$t\"; chmod 755 \"$t\"; echo \"==> copied $b\"; break\n    fi\n  done\nfi\n\"$HOME/.local/bin/opencode\" --version >/dev/null 2>&1 || { echo \"OpenCode installed but does not run\" >&2; exit 1; }\necho \"==> Installed: $(opencode --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing OpenCode\"\nnpm uninstall -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @opencode/cli || true\nrm -f \"$HOME/.local/bin/opencode\"\necho \"==> Removed (settings and sign-in kept)\"\nnpm uninstall -g --prefix \"$HOME/.local\" --loglevel=error opencode-ai 2>/dev/null || true\nrm -f \"$HOME/.local/bin/opencode2\"\n",
+   "versionCmd": [
+    "opencode",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "opencode",
+     "providers",
+     "login"
+    ],
+    "hint": "Not needed to try it: the free built-in model works without signing in. For others pick a provider from the list; GitHub Copilot and OpenAI (ChatGPT) use a device code you enter in the phone browser.",
+    "env": [
+     "ANTHROPIC_API_KEY",
+     "OPENAI_API_KEY",
+     "OPENROUTER_API_KEY"
+    ],
+    "authFiles": [
+     "~/.local/share/opencode/auth.json"
+    ]
+   },
+   "interactive": [
+    "opencode"
+   ],
+   "interactivePrompt": [
+    "opencode",
+    "--prompt={prompt}"
+   ],
+   "resume": [
+    "opencode",
+    "--continue"
+   ],
+   "oneshot": [
+    "opencode",
+    "run",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "opencode",
+    "run",
+    "--auto",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": [
+    "opencode",
+    "run",
+    "--continue",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAutoResume": [
+    "opencode",
+    "run",
+    "--auto",
+    "--continue",
+    "--",
+    "{prompt}"
+   ],
+   "env": {
+    "OPENCODE_DISABLE_AUTOUPDATE": "true"
+   },
+   "setup": null,
+   "instructionsFile": "~/.config/opencode/AGENTS.md",
+   "approxDownloadMb": 247,
+   "approxInstalledMb": 498
+  },
+  {
+   "id": "copilot",
+   "name": "GitHub Copilot CLI",
+   "vendor": "GitHub",
+   "summary": "GitHub's Copilot coding agent for the terminal.",
+   "homepage": "https://github.com/features/copilot/cli",
+   "bin": "copilot",
+   "aptPackages": [],
+   "needsNode": true,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing GitHub Copilot CLI (@github/copilot) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @github/copilot@latest\necho \"==> Installed: $(copilot --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing GitHub Copilot CLI (@github/copilot) with npm into ~/.local\"\nnpm install -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @github/copilot@latest\necho \"==> Installed: $(copilot --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing GitHub Copilot CLI\"\nnpm uninstall -g --prefix \"$HOME/.local\" --no-fund --no-audit --no-update-notifier --loglevel=error @github/copilot || true\nrm -f \"$HOME/.local/bin/copilot\"\necho \"==> Removed (settings and sign-in kept)\"\nrm -rf \"$HOME/.cache/copilot\"\n",
+   "versionCmd": [
+    "copilot",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "copilot",
+     "login",
+     "--device-code"
+    ],
+    "hint": "It prints a code and github.com/login/device. Open that in the phone browser and enter the code. If it offers to store the token in a plain text file (there is no keychain in proot) answer yes. Or set GH_TOKEN to a fine-grained token with 'Copilot Requests'.",
+    "env": [
+     "COPILOT_GITHUB_TOKEN",
+     "GH_TOKEN",
+     "GITHUB_TOKEN"
+    ],
+    "authFiles": [
+     "~/.copilot/config.json"
+    ]
+   },
+   "interactive": [
+    "copilot"
+   ],
+   "interactivePrompt": [
+    "copilot",
+    "--interactive={prompt}"
+   ],
+   "resume": [
+    "copilot",
+    "--continue"
+   ],
+   "oneshot": [
+    "copilot",
+    "-s",
+    "--no-ask-user",
+    "--prompt={prompt}"
+   ],
+   "oneshotAuto": [
+    "copilot",
+    "-s",
+    "--no-ask-user",
+    "--allow-all",
+    "--prompt={prompt}"
+   ],
+   "oneshotResume": [
+    "copilot",
+    "--continue",
+    "-s",
+    "--no-ask-user",
+    "--prompt={prompt}"
+   ],
+   "oneshotAutoResume": [
+    "copilot",
+    "--continue",
+    "-s",
+    "--no-ask-user",
+    "--allow-all",
+    "--prompt={prompt}"
+   ],
+   "env": {
+    "COPILOT_AUTO_UPDATE": "false"
+   },
+   "setup": null,
+   "instructionsFile": "~/.copilot/copilot-instructions.md",
+   "approxDownloadMb": 169,
+   "approxInstalledMb": 228
+  },
+  {
+   "id": "cursor",
+   "name": "Cursor CLI",
+   "vendor": "Cursor",
+   "summary": "Cursor's coding agent for the terminal.",
+   "homepage": "https://cursor.com/cli",
+   "bin": "cursor-agent",
+   "aptPackages": [],
+   "needsNode": false,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Cursor CLI\"\ncurl -fsSL https://cursor.com/install | bash\n# Cursor and Grok both claim \"agent\"; use the unambiguous cursor-agent name only.\nif [ -L \"$HOME/.local/bin/agent\" ]; then rm -f \"$HOME/.local/bin/agent\"; fi\necho \"==> Installed: $(cursor-agent --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Cursor CLI\"\ncurl -fsSL https://cursor.com/install | bash\n# Cursor and Grok both claim \"agent\"; use the unambiguous cursor-agent name only.\nif [ -L \"$HOME/.local/bin/agent\" ]; then rm -f \"$HOME/.local/bin/agent\"; fi\necho \"==> Installed: $(cursor-agent --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Cursor CLI\"\nrm -f \"$HOME/.local/bin/cursor-agent\" \"$HOME/.local/bin/agent\"\nrm -rf \"$HOME/.local/share/cursor-agent\" \"$HOME/.cache/cursor-compile-cache\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "cursor-agent",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "cursor-agent",
+     "login"
+    ],
+    "hint": "It prints a login URL; open it in the phone browser, sign in to Cursor and come back. NO_OPEN_BROWSER is already set. Or set CURSOR_API_KEY.",
+    "env": [
+     "CURSOR_API_KEY"
+    ],
+    "authFiles": [
+     "~/.config/cursor/auth.json"
+    ]
+   },
+   "interactive": [
+    "cursor-agent",
+    "--sandbox",
+    "disabled"
+   ],
+   "interactivePrompt": [
+    "cursor-agent",
+    "--sandbox",
+    "disabled",
+    "agent",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "cursor-agent",
+    "--sandbox",
+    "disabled",
+    "--continue"
+   ],
+   "oneshot": [
+    "cursor-agent",
+    "-p",
+    "--trust",
+    "--sandbox",
+    "disabled",
+    "--output-format",
+    "text",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "cursor-agent",
+    "-p",
+    "--trust",
+    "--force",
+    "--sandbox",
+    "disabled",
+    "--output-format",
+    "text",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": [
+    "cursor-agent",
+    "-p",
+    "--trust",
+    "--sandbox",
+    "disabled",
+    "--continue",
+    "--output-format",
+    "text",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAutoResume": [
+    "cursor-agent",
+    "-p",
+    "--trust",
+    "--force",
+    "--sandbox",
+    "disabled",
+    "--continue",
+    "--output-format",
+    "text",
+    "--",
+    "{prompt}"
+   ],
+   "env": {
+    "NO_OPEN_BROWSER": "1"
+   },
+   "setup": null,
+   "instructionsFile": null,
+   "approxDownloadMb": 162,
+   "approxInstalledMb": 483
+  },
+  {
+   "id": "muse",
+   "name": "Muse Code",
+   "vendor": "Meta",
+   "summary": "Meta's Muse coding agent for the terminal.",
+   "homepage": "https://dev.meta.ai",
+   "bin": "muse",
+   "aptPackages": [],
+   "needsNode": false,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Muse Code\"\ncurl -fsSL https://dev.meta.ai/install.sh | MUSE_NO_MODIFY_PATH=1 bash\necho \"==> Installed: $(muse --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Muse Code\"\ncurl -fsSL https://dev.meta.ai/install.sh | MUSE_NO_MODIFY_PATH=1 bash\necho \"==> Installed: $(muse --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Muse Code\"\nrm -f \"$HOME/.local/bin/muse\" \"$HOME\"/.local/bin/muse-bin-* \"$HOME\"/.local/bin/.muse-*\nrm -rf \"$HOME/.local/bin/.muse-updater\" \"$HOME/.local/bin/.muse-install-lock\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "muse",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "muse",
+     "login"
+    ],
+    "hint": "It shows a code to approve in the browser: open the URL it prints in the phone browser, sign in with your Meta account and approve. Or set META_API_KEY.",
+    "env": [
+     "META_API_KEY"
+    ],
+    "authFiles": [
+     "~/.config/muse/auth.json"
+    ]
+   },
+   "interactive": [
+    "muse",
+    "--disable-sandbox"
+   ],
+   "interactivePrompt": [
+    "muse",
+    "--disable-sandbox",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "muse",
+    "--disable-sandbox",
+    "resume",
+    "--last"
+   ],
+   "oneshot": [
+    "muse",
+    "exec",
+    "--disable-sandbox",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotAuto": [
+    "muse",
+    "exec",
+    "--yolo",
+    "--",
+    "{prompt}"
+   ],
+   "oneshotResume": null,
+   "oneshotAutoResume": null,
+   "env": {},
+   "setup": null,
+   "instructionsFile": "~/.config/muse/AGENTS.md",
+   "approxDownloadMb": 428,
+   "approxInstalledMb": 427
+  },
+  {
+   "id": "grok",
+   "name": "Grok CLI",
+   "vendor": "xAI",
+   "summary": "xAI's Grok coding agent for the terminal.",
+   "homepage": "https://x.ai/cli",
+   "bin": "grok",
+   "aptPackages": [],
+   "needsNode": false,
+   "install": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Grok CLI\"\n# SHELL=/bin/sh stops the vendor script editing ~/.bashrc; it links grok into ~/.local/bin itself.\ncurl -fsSL https://x.ai/cli/install.sh | SHELL=/bin/sh bash\n[ -e \"$HOME/.local/bin/grok\" ] || ln -sf \"$HOME/.grok/bin/grok\" \"$HOME/.local/bin/grok\"\n# Cursor and Grok both claim \"agent\"; drop it.\nif [ -L \"$HOME/.local/bin/agent\" ]; then rm -f \"$HOME/.local/bin/agent\"; fi\necho \"==> Installed: $(grok --version 2>&1 | head -n1)\"\n",
+   "update": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Installing Grok CLI\"\n# SHELL=/bin/sh stops the vendor script editing ~/.bashrc; it links grok into ~/.local/bin itself.\ncurl -fsSL https://x.ai/cli/install.sh | SHELL=/bin/sh bash\n[ -e \"$HOME/.local/bin/grok\" ] || ln -sf \"$HOME/.grok/bin/grok\" \"$HOME/.local/bin/grok\"\n# Cursor and Grok both claim \"agent\"; drop it.\nif [ -L \"$HOME/.local/bin/agent\" ]; then rm -f \"$HOME/.local/bin/agent\"; fi\necho \"==> Installed: $(grok --version 2>&1 | head -n1)\"\n",
+   "uninstall": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\necho \"==> Removing Grok CLI\"\nrm -f \"$HOME/.local/bin/grok\" \"$HOME/.local/bin/gork\"\nrm -rf \"$HOME/.grok/bin\" \"$HOME/.grok/downloads\"\necho \"==> Removed (settings and sign-in kept)\"\n",
+   "versionCmd": [
+    "grok",
+    "--version"
+   ],
+   "login": {
+    "cmd": [
+     "grok",
+     "login",
+     "--device-code"
+    ],
+    "hint": "It shows a code and URL. Open the URL in the phone browser, sign in with your X / xAI account and enter the code. Or set XAI_API_KEY.",
+    "env": [
+     "XAI_API_KEY"
+    ],
+    "authFiles": [
+     "~/.grok/auth.json"
+    ]
+   },
+   "interactive": [
+    "grok",
+    "--sandbox",
+    "disabled"
+   ],
+   "interactivePrompt": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--",
+    "{prompt}"
+   ],
+   "resume": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--continue"
+   ],
+   "oneshot": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--permission-mode",
+    "dontAsk",
+    "--single={prompt}"
+   ],
+   "oneshotAuto": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--permission-mode",
+    "bypassPermissions",
+    "--single={prompt}"
+   ],
+   "oneshotResume": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--permission-mode",
+    "dontAsk",
+    "--continue",
+    "--single={prompt}"
+   ],
+   "oneshotAutoResume": [
+    "grok",
+    "--sandbox",
+    "disabled",
+    "--permission-mode",
+    "bypassPermissions",
+    "--continue",
+    "--single={prompt}"
+   ],
+   "env": {},
+   "setup": null,
+   "instructionsFile": "~/.grok/AGENTS.md",
+   "approxDownloadMb": 56,
+   "approxInstalledMb": 177
+  }
+ ]
+}
