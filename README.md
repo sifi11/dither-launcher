@@ -29,9 +29,9 @@ No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.gi
 |---|---|
 | **Agents** | Claude Code, Pi, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor CLI, Muse Code and Grok CLI, each one tap to install, update, sign in or remove. Pick a default, or tap the agent mark in the prompt bar to choose another. |
 | **Tasks** | Every prompt becomes a task with its own folder in `~/tasks/`. Answers stream in, follow-up replies continue the same session, and a notification tells you when work finishes while you are elsewhere. |
-| **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with an extra-keys row, Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. |
+| **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with two rows of extra keys (Esc, Tab, Ctrl, Alt, arrows that repeat while held, Home/End, PgUp/PgDn), Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. |
 | **Linux display** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) run on an X11 display drawn right in the launcher: touch or trackpad mode, on-screen keyboard, a window switcher, and resolution that follows your screen. |
-| **One drawer** | Android and Linux apps together, searchable from the home screen. A small Linux app store installs curated apps or anything from apt. |
+| **One drawer** | Android and Linux apps together, searchable from the home screen. A small Linux app store installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
 | **Dither** | Six palettes × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
 
 ## Install
@@ -56,7 +56,7 @@ Requires Android 10 or newer, arm64 or x86_64.
 | Muse Code | Meta | native installer (`muse`) | Meta account in the browser |
 | Grok CLI | xAI | native installer | `grok login` or `XAI_API_KEY` |
 
-Open **Agents**, tap **Install**, then **Sign in**: the agent's login runs in a terminal and any browser step opens on the phone. API keys can instead go in *Settings → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
+Open **Agents**, tap **Install**, then **Sign in**, or type `/login` (or `/login codex`) in the home prompt: the agent's login runs in a terminal and any browser step opens on the phone. A task that fails because its agent isn't signed in offers a **Sign in** button. API keys can instead go in *Settings → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
 
 With *Act without asking* on (the default), tasks run each agent in its own no-prompts mode: the agent can edit files and run commands in Ubuntu without asking. Ubuntu cannot see the phone's own files. Turn it off to have agents answer without acting.
 
@@ -114,7 +114,8 @@ Release builds are signed when `DITHER_KEYSTORE` (a PKCS#12 file) and `DITHER_KE
 
 ## Limits
 
-- No systemd, Docker, snaps, Flatpak, FUSE or kernel modules: proot is not a VM.
+- No systemd, Docker, Flatpak, FUSE or kernel modules: proot is not a VM.
+- Snaps work without snapd: Ubuntu's `snap` is the launcher's own, which unpacks each snap (and its base and content snaps) under `/snap` and runs it unconfined. Services don't start on their own, and interfaces aren't enforced.
 - Programs run more slowly than natively, most of all ones that start many processes (`apt`, `npm install`).
 - `xterm` cannot get a terminal under proot; use the launcher's terminal (TUI apps open there) instead.
 - No GPU acceleration on the Linux display.

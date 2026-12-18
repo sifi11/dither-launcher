@@ -53,6 +53,9 @@ import design.dither.theme.Dither
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.agents.AgentSpec
 import dev.sifi11.ditherlauncher.agents.AgentStatus
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
+import dev.sifi11.ditherlauncher.apps.LaunchTarget
 import dev.sifi11.ditherlauncher.apps.LinuxKind
 import dev.sifi11.ditherlauncher.apps.LinuxPackage
 import dev.sifi11.ditherlauncher.apps.PackageStatus
@@ -212,27 +215,60 @@ fun LogBox(text: String, modifier: Modifier = Modifier) {
 private fun LinuxApps(app: DitherApp) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var snaps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var log by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     LaunchedEffect(query) {
         if (query.length < 2 || !app.linux.ready) {
             results = null
+            snaps = null
             return@LaunchedEffect
         }
         delay(400)
+        results = null
+        snaps = null
+        // Ubuntu's archive answers from disk at once; the Snap Store needs the network, so it can't hold the list up.
+        launch { snaps = app.store.searchSnaps(query) }
         results = app.store.search(query)
+    }
+    fun open(target: suspend () -> LaunchTarget?, name: String) {
+        scope.launch {
+            val found = target()
+            if (found == null) UiBus.send(UiEvent.Toast("$name has nothing to open: it's a library or a background service"))
+            else app.openPackage(found)
+        }
     }
     LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = NavClearance + 16.dp)) {
         item {
-            DitherTextField(query, { query = it }, "Search all of Ubuntu's packages", Modifier.fillMaxWidth().padding(16.dp, 8.dp), leading = Icons.Rounded.Search)
+            DitherTextField(query, { query = it }, "Search Ubuntu packages and snaps", Modifier.fillMaxWidth().padding(16.dp, 8.dp), leading = Icons.Rounded.Search)
         }
         val found = results
         if (found != null) {
             item { SectionHeader("Ubuntu packages", count = found.size.toString()) }
             items(found, key = { "apt-${it.first}" }) { (name, summary) ->
-                val status = app.store.status[name]
-                ListRow(name, supporting = summary, trailing = { PackageButton(status, { app.store.installApt(name) }) { log = it } })
+                val status = app.store.aptStatus(name)
+                ListRow(
+                    name, supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else summary,
+                    trailing = { PackageButton(status, { app.store.installApt(name) }, { open({ app.store.launchTarget(name, snap = false) }, name) }) { log = it } },
+                )
+            }
+            item(key = "h-snaps") { SectionHeader("Snaps", count = snaps?.size?.toString()) }
+            val foundSnaps = snaps
+            if (foundSnaps == null) {
+                item(key = "snaps-loading") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { LoadingIndicator(size = 28.dp) } }
+            } else if (foundSnaps.isEmpty()) {
+                item(key = "snaps-none") {
+                    Text("No snaps found, or the Snap Store can't be reached.", Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textTertiary)
+                }
+            }
+            items(foundSnaps.orEmpty(), key = { "snap-${it.first}" }) { (name, summary) ->
+                val status = app.store.snapStatus(name)
+                ListRow(
+                    name, supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else summary,
+                    leading = { Icon(Glyphs.Download, "Snap") },
+                    trailing = { PackageButton(status, { app.store.installSnap(name) }, { open({ app.store.launchTarget(name, snap = true) }, name) }) { log = it } },
+                )
             }
         } else {
             LinuxKind.entries.forEach { kind ->
@@ -240,7 +276,7 @@ private fun LinuxApps(app: DitherApp) {
                 item(key = "h-$kind") {
                     SectionHeader(when (kind) { LinuxKind.Gui -> "On the Linux display"; LinuxKind.Tui -> "In the terminal"; LinuxKind.Dev -> "For building things" })
                 }
-                items(packages, key = { it.id }) { pkg -> PackageRow(app, pkg) { log = it } }
+                items(packages, key = { it.id }) { pkg -> PackageRow(app, pkg, { open({ app.store.launchTarget(pkg) }, pkg.name) }) { log = it } }
             }
         }
     }
@@ -254,14 +290,14 @@ private fun LinuxApps(app: DitherApp) {
 }
 
 @Composable
-private fun PackageRow(app: DitherApp, pkg: LinuxPackage, showLog: (String) -> Unit) {
+private fun PackageRow(app: DitherApp, pkg: LinuxPackage, open: () -> Unit, showLog: (String) -> Unit) {
     val status = app.store.status[pkg.id]
     ListRow(
         pkg.name,
         supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else pkg.summary,
-        onClick = if (status == PackageStatus.Installed) ({ app.apps.linuxApps.firstOrNull { it.label.contains(pkg.name, true) }?.let { app.openApp(it) } }) else null,
+        onClick = if (status == PackageStatus.Installed) open else null,
         leading = { Icon(if (pkg.kind == LinuxKind.Gui) Glyphs.Display else Glyphs.Terminal, pkg.name) },
-        trailing = { PackageButton(status, { app.store.install(pkg) }, showLog) },
+        trailing = { PackageButton(status, { app.store.install(pkg) }, open, showLog) },
     )
 }
 
@@ -273,13 +309,13 @@ private fun Icon(glyph: androidx.compose.ui.graphics.vector.ImageVector, label: 
 }
 
 @Composable
-private fun PackageButton(status: PackageStatus?, install: () -> Unit, showLog: (String) -> Unit) {
+private fun PackageButton(status: PackageStatus?, install: () -> Unit, open: () -> Unit, showLog: (String) -> Unit) {
     Box(Modifier.padding(end = 12.dp)) {
         when (status) {
             is PackageStatus.Working -> Box(Modifier.clip(RoundedCornerShape(20.dp)).padding(4.dp)) {
                 PillButton("Log", { showLog(status.log) }, compact = true, style = PillStyle.Ghost, loading = true)
             }
-            PackageStatus.Installed -> Text("Installed", style = Dither.type.small, color = Dither.colors.textTertiary)
+            PackageStatus.Installed -> PillButton("Open", open, compact = true, style = PillStyle.Secondary)
             is PackageStatus.Failed -> PillButton("Log", { showLog(status.log) }, compact = true, style = PillStyle.Danger)
             else -> PillButton("Install", install, compact = true, style = PillStyle.Secondary)
         }

@@ -134,9 +134,9 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
         asset("guest/etc/dpkg.cfg", "/etc/dpkg/dpkg.cfg.d/99dither", 0x1A4)
         asset("guest/etc/profile.sh", "/etc/profile.d/dither.sh", 0x1A4)
         asset("guest/etc/openbox.xml", "/etc/dither/openbox.xml", 0x1A4)
-        listOf("dither", "xdg-open", "sensible-browser", "termux-open-url").forEach {
-            asset("guest/bin/$it", "/usr/local/bin/$it", 0x1ED)
-        }
+        // Only files: a stray folder (a Python __pycache__, say) would stop everything after it being copied.
+        context.assets.list("guest/bin")!!.filter { context.assets.list("guest/bin/$it").isNullOrEmpty() }
+            .forEach { asset("guest/bin/$it", "/usr/local/bin/$it", 0x1ED) }
         context.assets.list("guest/lib")!!.forEach { asset("guest/lib/$it", "/usr/local/lib/dither/$it", 0x1ED) }
 
         val home = paths.home

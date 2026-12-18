@@ -5,6 +5,22 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import com.termux.terminal.KeyHandler
+import design.dither.components.pressScale
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +33,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,7 +63,6 @@ import design.dither.components.EmptyState
 import design.dither.components.MenuItem
 import design.dither.components.PillButton
 import design.dither.components.PopupMenu
-import design.dither.components.tappable
 import design.dither.dither.Illustration
 import design.dither.theme.Dither
 import design.dither.theme.DitherColors
@@ -209,60 +223,112 @@ private class ViewClient(val app: DitherApp, val tab: TermTab, val keys: ExtraKe
 
 private sealed interface Key {
     val label: String
-    data class Code(override val label: String, val keyCode: Int) : Key
+    /** Arrows and paging repeat while held, the way they do on a hardware keyboard. */
+    data class Code(override val label: String, val keyCode: Int, val repeats: Boolean = false) : Key
     data class Char(override val label: String, val cp: Int) : Key
     data object Ctrl : Key { override val label = "CTRL" }
     data object Alt : Key { override val label = "ALT" }
 }
 
-private val row = listOf(
-    Key.Code("ESC", KeyEvent.KEYCODE_ESCAPE), Key.Code("TAB", KeyEvent.KEYCODE_TAB), Key.Ctrl, Key.Alt,
-    Key.Char("-", '-'.code), Key.Char("/", '/'.code), Key.Char("|", '|'.code), Key.Char("~", '~'.code),
-    Key.Code("←", KeyEvent.KEYCODE_DPAD_LEFT), Key.Code("↓", KeyEvent.KEYCODE_DPAD_DOWN),
-    Key.Code("↑", KeyEvent.KEYCODE_DPAD_UP), Key.Code("→", KeyEvent.KEYCODE_DPAD_RIGHT),
-    Key.Code("HOME", KeyEvent.KEYCODE_MOVE_HOME), Key.Code("END", KeyEvent.KEYCODE_MOVE_END),
-    Key.Code("PGUP", KeyEvent.KEYCODE_PAGE_UP), Key.Code("PGDN", KeyEvent.KEYCODE_PAGE_DOWN),
+/**
+ * Two fixed rows, as in Termux, so every key (the arrows above all) is on screen without scrolling:
+ * the up arrow sits over the down arrow, between the left and right ones.
+ */
+private val rows = listOf(
+    listOf(
+        Key.Code("ESC", KeyEvent.KEYCODE_ESCAPE), Key.Char("/", '/'.code), Key.Char("-", '-'.code), Key.Char("|", '|'.code),
+        Key.Code("HOME", KeyEvent.KEYCODE_MOVE_HOME), Key.Code("↑", KeyEvent.KEYCODE_DPAD_UP, repeats = true),
+        Key.Code("END", KeyEvent.KEYCODE_MOVE_END), Key.Code("PGUP", KeyEvent.KEYCODE_PAGE_UP, repeats = true),
+    ),
+    listOf(
+        Key.Code("TAB", KeyEvent.KEYCODE_TAB), Key.Ctrl, Key.Alt, Key.Char("~", '~'.code),
+        Key.Code("←", KeyEvent.KEYCODE_DPAD_LEFT, repeats = true), Key.Code("↓", KeyEvent.KEYCODE_DPAD_DOWN, repeats = true),
+        Key.Code("→", KeyEvent.KEYCODE_DPAD_RIGHT, repeats = true), Key.Code("PGDN", KeyEvent.KEYCODE_PAGE_DOWN, repeats = true),
+    ),
 )
 
-@Composable
-private fun ExtraKeyRow(app: DitherApp, keys: ExtraKeys) {
-    val colors = Dither.colors
-    Row(
-        Modifier.fillMaxWidth().background(colors.surface).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        row.forEach { key ->
-            val on = (key == Key.Ctrl && keys.ctrl) || (key == Key.Alt && keys.alt)
-            Text(
-                key.label,
-                Modifier.widthIn(min = 44.dp).height(38.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (on) colors.accent else colors.raised)
-                    .tappable({
-                        val view = keys.view ?: return@tappable
-                        when (key) {
-                            Key.Ctrl -> keys.ctrl = !keys.ctrl
-                            Key.Alt -> keys.alt = !keys.alt
-                            is Key.Code -> {
-                                val mod = (if (keys.ctrl) com.termux.terminal.KeyHandler.KEYMOD_CTRL else 0) or (if (keys.alt) com.termux.terminal.KeyHandler.KEYMOD_ALT else 0)
-                                keys.ctrl = false
-                                keys.alt = false
-                                view.handleKeyCode(key.keyCode, mod)
-                            }
-                            is Key.Char -> {
-                                val ctrl = keys.ctrl
-                                val alt = keys.alt
-                                keys.ctrl = false
-                                keys.alt = false
-                                view.inputCodePoint(key.cp, ctrl, alt)
-                            }
-                        }
-                    }, scale = 0.92f)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                style = Dither.type.monoSmall,
-                color = if (on) colors.onAccent else colors.text,
-                textAlign = TextAlign.Center,
-            )
+private fun send(key: Key, keys: ExtraKeys) {
+    when (key) {
+        Key.Ctrl -> keys.ctrl = !keys.ctrl
+        Key.Alt -> keys.alt = !keys.alt
+        is Key.Code -> {
+            val view = keys.view ?: return
+            val mod = (if (keys.ctrl) KeyHandler.KEYMOD_CTRL else 0) or (if (keys.alt) KeyHandler.KEYMOD_ALT else 0)
+            keys.ctrl = false
+            keys.alt = false
+            view.handleKeyCode(key.keyCode, mod)
+        }
+        is Key.Char -> {
+            val view = keys.view ?: return
+            val ctrl = keys.ctrl
+            val alt = keys.alt
+            keys.ctrl = false
+            keys.alt = false
+            view.inputCodePoint(key.cp, ctrl, alt)
         }
     }
 }
 
+@Composable
+private fun ExtraKeyRow(app: DitherApp, keys: ExtraKeys) {
+    val colors = Dither.colors
+    val haptics = LocalHapticFeedback.current
+    Column(
+        Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 4.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                row.forEach { key ->
+                    val on = (key == Key.Ctrl && keys.ctrl) || (key == Key.Alt && keys.alt)
+                    val source = remember { MutableInteractionSource() }
+                    val current by rememberUpdatedState(key)
+                    Box(
+                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (on) colors.accent else colors.raised)
+                            .pressScale(source, 0.92f)
+                            .pointerInput(Unit) {
+                                detectTapGestures(onPress = { offset ->
+                                    val press = PressInteraction.Press(offset)
+                                    source.emit(press)
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    send(current, keys)
+                                    val released = coroutineScope {
+                                        val repeater = if ((current as? Key.Code)?.repeats == true) launch {
+                                            delay(400)
+                                            while (true) {
+                                                send(current, keys)
+                                                delay(45)
+                                            }
+                                        } else null
+                                        tryAwaitRelease().also { repeater?.cancel() }
+                                    }
+                                    source.emit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                                })
+                            }
+                            .semantics { contentDescription = keyName(key); role = Role.Button },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            key.label,
+                            style = Dither.type.monoSmall,
+                            color = if (on) colors.onAccent else colors.text,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun keyName(key: Key) = when (key.label) {
+    "↑" -> "Up arrow"
+    "↓" -> "Down arrow"
+    "←" -> "Left arrow"
+    "→" -> "Right arrow"
+    "PGUP" -> "Page up"
+    "PGDN" -> "Page down"
+    else -> key.label
+}
