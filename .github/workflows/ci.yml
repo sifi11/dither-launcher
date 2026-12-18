@@ -22,7 +22,14 @@ jobs:
       - name: Agent catalogue is valid
         run: python3 -c "import json; a=json.load(open('app/src/main/assets/agents/agents.json')); print(len(a['agents']), 'agents')"
       - name: Guest scripts parse
-        run: for f in app/src/main/assets/guest/lib/*.sh app/src/main/assets/guest/bin/*; do bash -n "$f" || exit 1; done
+        # Each by its own interpreter: guest/bin/snap is Python, the rest are bash.
+        run: |
+          for f in app/src/main/assets/guest/lib/*.sh app/src/main/assets/guest/bin/*; do
+            case "$(head -1 "$f")" in
+              *python3*) python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f" || exit 1 ;;
+              *) bash -n "$f" || exit 1 ;;
+            esac
+          done
       - name: Unit tests
         run: ./gradlew --no-daemon :terminal:testDebugUnitTest :rfb:test :app:testDebugUnitTest
       - name: Build debug APK
