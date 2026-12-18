@@ -18,6 +18,13 @@ enum class LinuxKind { Gui, Tui, Dev }
 /** A Linux program the launcher can install in one tap. [check] is a guest path that exists once it's installed. */
 class LinuxPackage(val id: String, val name: String, val summary: String, val kind: LinuxKind, val check: String, val script: String)
 
+/** What tapping Open on an installed package does. */
+sealed interface LaunchTarget {
+    data class App(val entry: AppEntry.Linux) : LaunchTarget
+    /** A command line for a terminal tab, or with [gui] for the Linux display. */
+    data class Command(val command: String, val label: String, val gui: Boolean = false) : LaunchTarget
+}
+
 sealed interface PackageStatus {
     data object Absent : PackageStatus
     data class Working(val log: String) : PackageStatus
@@ -87,11 +94,30 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
     fun install(pkg: LinuxPackage) = run(pkg.id, pkg.name, pkg.script)
 
     /** Any package from Ubuntu's archive, by name. */
-    fun installApt(name: String) = run(name, name, "apt-get install -y ${name.filter { it.isLetterOrDigit() || it in "+-._:" }}")
+    fun installApt(name: String) = aptName(name)?.let { run(it, it, "apt-get install -y $it") }
+
+    /**
+     * A snap from the Snap Store. There's no snapd under proot: Ubuntu's `snap` here is the launcher's
+     * own (assets/guest/bin/snap), which unpacks the snap and its base and runs it unconfined.
+     */
+    fun installSnap(name: String) = snapName(name)?.let { run(snapKey(it), it, "snap install $it", retryAfterUpdate = false) }
+
+    fun removeSnap(name: String) = snapName(name)?.let { run(snapKey(it), it, "snap remove $it", retryAfterUpdate = false, removing = true) }
 
     fun remove(pkg: LinuxPackage) = run(pkg.id, pkg.name, "apt-get remove -y ${pkg.id.takeIf { it != "rustup" } ?: ""} || true")
 
-    private fun run(id: String, name: String, script: String) {
+    fun aptInstalled(name: String) = fs.exists("/var/lib/dpkg/info/$name.list") || arches.any { fs.exists("/var/lib/dpkg/info/$name:$it.list") }
+
+    fun snapInstalled(name: String) = fs.exists("/snap/$name/current/meta/snap.yaml")
+
+    /** Status of a search result, which unlike the catalogue isn't kept up to date by [refresh]. */
+    fun aptStatus(name: String): PackageStatus = status[name]?.takeIf { it !is PackageStatus.Absent }
+        ?: if (aptInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
+
+    fun snapStatus(name: String): PackageStatus = status[snapKey(name)]?.takeIf { it !is PackageStatus.Absent }
+        ?: if (snapInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
+
+    private fun run(id: String, name: String, script: String, retryAfterUpdate: Boolean = true, removing: Boolean = false) {
         if (status[id] is PackageStatus.Working) return
         status[id] = PackageStatus.Working("Waiting for the last install to finish")
         scope.launch(Dispatchers.IO) {
@@ -99,14 +125,17 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
             val log = StringBuilder()
             try {
                 queue.withLock {
+                    // A stale package list is the usual reason an install can't find a package.
+                    val retry = if (retryAfterUpdate) " || { apt-get update && $script; }" else ""
                     val result = linux.guest.shell(
-                        "set -e\nexport DEBIAN_FRONTEND=noninteractive\n$script || { apt-get update && $script; }",
+                        "set -e\nexport DEBIAN_FRONTEND=noninteractive PATH=/snap/bin:\$PATH\n$script$retry",
                         GuestUser.Root, "/root",
                     ) { text ->
                         log.append(text)
                         status[id] = PackageStatus.Working(plainText(log.takeLast(3000).toString()))
                     }
-                    status[id] = if (result.ok) PackageStatus.Installed else PackageStatus.Failed(plainText(log.takeLast(3000).toString()))
+                    status[id] = if (!result.ok) PackageStatus.Failed(plainText(log.takeLast(3000).toString()))
+                        else if (removing) PackageStatus.Absent else PackageStatus.Installed
                 }
             } finally {
                 Keepalive.release("Installing $name#pkg-$id")
@@ -118,6 +147,67 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
             }
         }
     }
+
+    /**
+     * How to open what a package installed: the program's own entry in the app drawer when it has a
+     * .desktop file, else its command in a terminal tab. Null if it installed nothing to run.
+     */
+    suspend fun launchTarget(name: String, snap: Boolean): LaunchTarget? = withContext(Dispatchers.IO) {
+        val files = if (snap) {
+            val desktop = fs.resolve("/var/lib/snapd/desktop/applications")?.listFiles()
+                ?.filter { it.name.startsWith("${name}_") && it.name.endsWith(".desktop") }?.map { "/var/lib/snapd/desktop/applications/${it.name}" }.orEmpty()
+            val bins = fs.resolve("/snap/bin")?.listFiles()?.map { it.name }
+                ?.filter { it == name || it.startsWith("$name.") }?.map { "/snap/bin/$it" }.orEmpty()
+            desktop + bins
+        } else {
+            arches.plus("").firstNotNullOfOrNull { arch -> fs.readText("/var/lib/dpkg/info/$name${if (arch.isEmpty()) "" else ":$arch"}.list") }
+                ?.lines().orEmpty()
+        }
+        target(name, files)
+    }
+
+    /** The launch target for a catalogue entry: its desktop entry, or the program [LinuxPackage.check] names. */
+    suspend fun launchTarget(pkg: LinuxPackage): LaunchTarget? =
+        launchTarget(pkg.id, snap = false)
+            ?: withContext(Dispatchers.Main) { apps.linuxApps.firstOrNull { it.label.contains(pkg.name, true) } }?.let { LaunchTarget.App(it) }
+            ?: pkg.check.takeIf { fs.exists(it) && "/bin/" in it }?.let {
+                when (pkg.kind) {
+                    LinuxKind.Gui -> LaunchTarget.Command(it, pkg.name, gui = true)
+                    LinuxKind.Tui -> LaunchTarget.Command(it, pkg.name)
+                    LinuxKind.Dev -> LaunchTarget.Command("$it --version; exec bash -l", pkg.name)
+                }
+            }
+
+    private suspend fun target(name: String, files: List<String>): LaunchTarget? {
+        val entries = withContext(Dispatchers.Main) { apps.linuxApps.toList() }
+        val desktopIds = files.filter { it.endsWith(".desktop") && ("/applications/" in it) }.map { it.substringAfterLast('/').removeSuffix(".desktop") }
+        entries.firstOrNull { it.id in desktopIds }?.let { return LaunchTarget.App(it) }
+        val programs = files.filter { path -> binDirs.any { path.startsWith(it) && path.length > it.length && '/' !in path.substring(it.length) } }
+            .filter { fs.resolve(it)?.let { f -> f.isFile } == true }
+        val best = programs.firstOrNull { it.substringAfterLast('/') == name }
+            ?: programs.firstOrNull { it.substringAfterLast('/').substringBefore('.') == name }
+            ?: programs.sortedBy { it.substringAfterLast('/').length }.firstOrNull()
+            ?: return null
+        return LaunchTarget.Command(best, best.substringAfterLast('/'))
+    }
+
+    suspend fun searchSnaps(query: String): List<Pair<String, String>> {
+        val q = query.trim().filter { it.isLetterOrDigit() || it in "-_ " }
+        if (q.isEmpty()) return emptyList()
+        val result = linux.guest.run(listOf("/usr/local/bin/snap", "find", "--tsv", q))
+        if (!result.ok) return emptyList()
+        return result.output.lines().mapNotNull { line ->
+            val cols = line.split('\t')
+            if (cols.size < 4 || cols[0].isBlank()) null else cols[0] to listOf(cols[3], cols[1]).filter { it.isNotBlank() }.joinToString(" · ")
+        }.take(25)
+    }
+
+    private fun aptName(name: String) = name.filter { it.isLetterOrDigit() || it in "+-._:" }.takeIf { it.isNotEmpty() && it[0].isLetterOrDigit() }
+    private fun snapName(name: String) = name.lowercase().takeIf { Regex("[a-z0-9][a-z0-9-]{0,39}").matches(it) }
+    fun snapKey(name: String) = "snap:$name"
+
+    private val arches = listOf("arm64", "amd64", "all")
+    private val binDirs = listOf("/usr/bin/", "/usr/games/", "/bin/", "/usr/sbin/", "/snap/bin/")
 
     suspend fun search(query: String): List<Pair<String, String>> {
         val q = query.trim().filter { it.isLetterOrDigit() || it in "+-._ " }

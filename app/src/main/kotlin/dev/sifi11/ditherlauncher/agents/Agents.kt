@@ -33,6 +33,20 @@ class Agents(private val context: Context, private val linux: Linux, private val
 
     fun spec(id: String) = catalog.firstOrNull { it.id == id }
 
+    /** An agent by id, command or name, as a person might type it: "codex", "agy", "Claude Code", "claude-code". */
+    fun find(name: String): AgentSpec? {
+        val q = name.trim().lowercase().replace('-', ' ')
+        if (q.isEmpty()) return null
+        return catalog.firstOrNull { it.id == q || it.bin.lowercase() == q || it.name.lowercase() == q }
+            ?: catalog.firstOrNull { it.name.lowercase().startsWith(q) }
+    }
+
+    /**
+     * True when a task's output says the agent isn't signed in, so the task can offer Sign in.
+     * Agents word this differently; these cover the ones in the catalogue.
+     */
+    fun needsSignIn(output: String): Boolean = signInHints.any { it.containsMatchIn(output.takeLast(4000)) }
+
     fun installed(id: String) = status[id] is AgentStatus.Installed
 
     val installedAgents get() = catalog.filter { installed(it.id) }
@@ -144,6 +158,18 @@ class Agents(private val context: Context, private val linux: Linux, private val
         val action = (current as? AgentStatus.Working)?.action ?: "Working"
         status[spec.id] = AgentStatus.Working(action, log.takeLast(4000).toString())
     }
+
+    // From each catalogue agent's real output when it isn't signed in, e.g. Claude's "Not logged in · Please run /login",
+    // Copilot's "No authentication information found", Muse's "missing meta credentials: run `muse login`".
+    private val signInHints = listOf(
+        """not (logged|signed) in""",
+        """(please|need to|must) (run )?/?(log ?in|sign ?in|authenticate)""",
+        """/login isn't available|use /login""",
+        """(no|missing|invalid)( \w+)? (api[ _-]?key|credentials|auth)""",
+        """authentication (is )?(required|failed)|waiting for authentication|not authenticated|unauthenticated|login required""",
+        """401 unauthorized|invalid x-api-key|invalid_api_key""",
+        """run [`'"]?[\w-]+ (auth )?login""",
+    ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
     private val prefs = context.getSharedPreferences("agents", Context.MODE_PRIVATE)
     private fun versions(): Map<String, String> = prefs.all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()

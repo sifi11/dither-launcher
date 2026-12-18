@@ -116,6 +116,10 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
             prompt = ""
             return
         }
+        if (app.slashCommand(t)) {
+            prompt = ""
+            return
+        }
         val agent = app.settings.defaultAgent.takeIf { app.agents.installed(it) } ?: app.agents.installedAgents.firstOrNull()?.id
         if (agent == null) {
             UiBus.send(UiEvent.Toast(if (app.linux.ready) "Install an agent first" else "Ubuntu is still setting up"))

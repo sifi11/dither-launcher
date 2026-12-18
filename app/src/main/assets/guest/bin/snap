@@ -1,0 +1,1266 @@
+#!/usr/bin/python3
+"""snap - a snapd-free `snap` CLI for Dither Launcher's PRoot Ubuntu.
+
+There is no systemd, snapd, FUSE, mount or namespace support under PRoot, so
+real snapd cannot run.  Instead this tool talks to the public Snap Store API,
+downloads the .snap (a squashfs image), unpacks it with `unsquashfs` into the
+same /snap/<name>/<rev> layout snapd uses (so absolute /snap paths baked into
+snaps keep working) and runs apps unconfined with snapd's environment.
+
+Commands: install remove list find info run refresh version help.
+"""
+import hashlib
+import json
+import os
+import pwd
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import signal
+
+SNAP_ROOT = "/snap"
+SNAP_BIN = "/snap/bin"
+VAR_SNAP = "/var/snap"
+STATE_DIR = "/var/lib/dither-snap"
+TMP_DIR = STATE_DIR + "/tmp"
+COMPAT_DIR = STATE_DIR + "/compat"
+DESKTOP_DIR = "/var/lib/snapd/desktop/applications"
+LOCAL_BIN = "/usr/local/bin"
+SELF = LOCAL_BIN + "/snap"
+STORE = "https://api.snapcraft.io"
+VERSION = "2.dither-1"
+GUEST_USER = "dither"
+
+RISKS = ["stable", "candidate", "beta", "edge"]
+ARCHES = {
+    "aarch64": ("arm64", "aarch64-linux-gnu"),
+    "x86_64": ("amd64", "x86_64-linux-gnu"),
+    "armv7l": ("armhf", "arm-linux-gnueabihf"),
+}
+ARCH, TRIPLET = ARCHES.get(os.uname().machine, ("amd64", "x86_64-linux-gnu"))
+# Snap types that are runtime layers rather than applications.
+LAYER_TYPES = ("base", "os", "snapd", "kernel", "gadget")
+# glibc pieces that must never be mixed in from an older base.
+GLIBC_PREFIXES = (
+    "ld-", "libc.so", "libc-", "libm.so", "libm-", "libpthread", "libdl.so", "librt.so", "libgcc_s",
+    "libresolv", "libutil.so", "libanl", "libnss_", "libmvec",
+    "libBrokenLocale", "libthread_db", "libc_malloc", "libmemusage",
+    "libpcprofile", "libSegFault", "libnsl")
+UNSUPPORTED_NOOP = ("connect", "disconnect", "alias", "unalias", "prefer")
+UNSUPPORTED_FAIL = ("interfaces", "interface", "services", "start", "stop",
+                    "restart", "logs", "set", "get", "unset", "changes",
+                    "tasks", "abort", "watch", "warnings", "okay", "enable",
+                    "disable", "revert", "switch", "save", "restore", "saved")
+
+
+class SnapError(Exception):
+    pass
+
+
+def eprint(*a):
+    print(*a, file=sys.stderr)
+
+
+# --------------------------------------------------------------------------
+# Minimal YAML subset parser (PyYAML is not guaranteed in the guest)
+# --------------------------------------------------------------------------
+
+def _strip_comment(s):
+    q = None
+    for i, ch in enumerate(s):
+        if q:
+            if ch == q and not (q == '"' and s[i - 1] == "\\"):
+                q = None
+        elif ch in "\"'" and (i == 0 or s[i - 1] in " \t:[{,-"):
+            q = ch
+        elif ch == "#" and (i == 0 or s[i - 1] in " \t"):
+            return s[:i].rstrip()
+    return s.rstrip()
+
+
+def _split_key(text):
+    """Return (key, rest) if `text` is a `key: value` line, else None."""
+    if text[:1] in "[{":
+        return None
+    if text[:1] in "\"'":
+        q = text[0]
+        j = 1
+        while j < len(text) and text[j] != q:
+            j += 2 if (q == '"' and text[j] == "\\") else 1
+        if j >= len(text) or text[j + 1:j + 2] != ":":
+            return None
+        rest = text[j + 2:]
+        if rest and rest[0] not in " \t":
+            return None
+        return text[1:j], rest.strip()
+    m = re.search(r":(\s|$)", text)
+    if not m:
+        return None
+    return text[:m.start()].strip(), text[m.end():].strip()
+
+
+def _unquote(s):
+    if s[0] == '"':
+        body = s[1:-1]
+        return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), body)
+    return s[1:-1].replace("''", "'")
+
+
+def _quote_closed(s):
+    q, j = s[0], 1
+    while j < len(s):
+        if q == '"' and s[j] == "\\":
+            j += 2
+            continue
+        if s[j] == q:
+            if q == "'" and s[j + 1:j + 2] == "'":
+                j += 2
+                continue
+            return True
+        j += 1
+    return False
+
+
+def _scalar(s):
+    s = s.strip()
+    if not s:
+        return None
+    if s[0] in "[{":
+        val, _ = _flow(s, 0)
+        return val
+    if s[0] in "\"'" and len(s) > 1 and s[-1] == s[0]:
+        return _unquote(s)
+    low = s.lower()
+    if low in ("true", "false"):
+        return low == "true"
+    if low in ("null", "~"):
+        return None
+    return s
+
+
+def _flow(s, i):
+    """Parse a flow collection or scalar starting at s[i]; return (value, next_i)."""
+    while i < len(s) and s[i] in " \t\n":
+        i += 1
+    if s[i] == "[":
+        out, i = [], i + 1
+        while True:
+            while s[i] in " \t\n,":
+                i += 1
+            if s[i] == "]":
+                return out, i + 1
+            v, i = _flow(s, i)
+            out.append(v)
+    if s[i] == "{":
+        out, i = {}, i + 1
+        while True:
+            while s[i] in " \t\n,":
+                i += 1
+            if s[i] == "}":
+                return out, i + 1
+            k, i = _flow_atom(s, i, ":,}")
+            while s[i] in " \t":
+                i += 1
+            v = None
+            if s[i] == ":":
+                v, i = _flow(s, i + 1)
+            out[k] = v
+    return _flow_scalar(s, i)
+
+
+def _flow_atom(s, i, stops):
+    while s[i] in " \t":
+        i += 1
+    if s[i] in "\"'":
+        q, j = s[i], i + 1
+        while j < len(s) and s[j] != q:
+            j += 2 if (q == '"' and s[j] == "\\") else 1
+        return _unquote(s[i:j + 1]), j + 1
+    j = i
+    while j < len(s) and s[j] not in stops:
+        j += 1
+    return s[i:j].strip(), j
+
+
+def _flow_scalar(s, i):
+    while s[i] in " \t":
+        i += 1
+    if s[i] in "\"'":
+        return _flow_atom(s, i, "")
+    j = i
+    while j < len(s) and s[j] not in ",]}":
+        j += 1
+    return _scalar(s[i:j]), j
+
+
+class MiniYaml:
+    """Parses nested block maps/lists, flow collections and quoted scalars."""
+
+    def __init__(self, text):
+        self.raw = text.expandtabs(2).splitlines()
+        self.i = 0
+
+    def peek(self):
+        while self.i < len(self.raw):
+            t = _strip_comment(self.raw[self.i])
+            if t.strip() and t.strip() != "---":
+                return len(t) - len(t.lstrip()), t.strip()
+            self.i += 1
+        return None
+
+    def node(self, min_indent):
+        p = self.peek()
+        if p is None or p[0] < min_indent:
+            return None
+        if p[1] == "-" or p[1].startswith("- "):
+            return self.seq(p[0])
+        if _split_key(p[1]):
+            return self.map(p[0])
+        self.i += 1
+        return _scalar(p[1])
+
+    def seq(self, ind):
+        items = []
+        while True:
+            p = self.peek()
+            if not p or p[0] != ind or not (p[1] == "-" or p[1].startswith("- ")):
+                return items
+            rest = p[1][1:].strip()
+            if not rest:
+                self.i += 1
+                items.append(self.node(ind + 1))
+            elif _split_key(rest):
+                off = len(p[1]) - len(rest)
+                self.raw[self.i] = " " * (ind + off) + rest
+                items.append(self.map(ind + off))
+            else:
+                self.i += 1
+                items.append(_scalar(rest))
+
+    def block_scalar(self, ind):
+        lines = []
+        while self.i < len(self.raw):
+            ln = self.raw[self.i]
+            if ln.strip() and len(ln) - len(ln.lstrip()) <= ind:
+                break
+            lines.append(ln.strip())
+            self.i += 1
+        return "\n".join(lines).strip()
+
+    def map(self, ind):
+        d = {}
+        while True:
+            p = self.peek()
+            if not p or p[0] != ind:
+                return d
+            kv = _split_key(p[1])
+            if not kv:
+                self.i += 1
+                continue
+            key, rest = kv
+            self.i += 1
+            if not rest:
+                nxt = self.peek()
+                if nxt and nxt[0] > ind:
+                    val = self.node(ind + 1)
+                elif nxt and nxt[0] == ind and (nxt[1] == "-" or nxt[1].startswith("- ")):
+                    val = self.seq(ind)
+                else:
+                    val = None
+            elif rest[0] in "|>":
+                val = self.block_scalar(ind)
+            elif rest[0] in "\"'" and not _quote_closed(rest):
+                while self.i < len(self.raw) and not _quote_closed(rest):
+                    rest += " " + self.raw[self.i].strip()
+                    self.i += 1
+                val = _scalar(rest)
+            else:
+                # Join flow collections / plain scalars continued on later lines.
+                while (rest[0] in "[{" and rest.count("[") + rest.count("{") >
+                       rest.count("]") + rest.count("}")) or \
+                        (rest[0] not in "[{\"'" and (self.peek() or (0,))[0] > ind):
+                    nxt = self.peek()
+                    if not nxt:
+                        break
+                    rest += " " + nxt[1]
+                    self.i += 1
+                val = _scalar(rest)
+            d[key] = val
+
+
+def load_yaml(text):
+    try:
+        import yaml  # noqa: PLC0415
+        data = yaml.safe_load(text)
+        if isinstance(data, dict):
+            return data
+    except Exception:
+        pass
+    return MiniYaml(text).node(0) or {}
+
+
+def read_snap_yaml(path):
+    try:
+        with open(os.path.join(path, "meta", "snap.yaml"), encoding="utf-8") as f:
+            return load_yaml(f.read())
+    except OSError:
+        raise SnapError("snap has no meta/snap.yaml (not a valid snap)")
+
+
+# --------------------------------------------------------------------------
+# Small helpers: filesystem, state
+# --------------------------------------------------------------------------
+
+def rmtree(path):
+    def onerr(fn, p, exc):
+        try:
+            os.chmod(os.path.dirname(p), 0o755)
+            os.chmod(p, 0o755)
+            fn(p)
+        except OSError:
+            pass
+    if os.path.islink(path) or os.path.isfile(path):
+        os.unlink(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path, onerror=onerr)
+
+
+def remove_path(path):
+    try:
+        rmtree(path)
+    except OSError:
+        pass
+
+
+def write_file(path, text, mode=0o755):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def set_symlink(target, link):
+    """Atomically (re)point `link` at `target`."""
+    tmp = link + ".new"
+    remove_path(tmp)
+    os.symlink(target, tmp)
+    os.replace(tmp, link)
+
+
+def chown_guest(path, recursive=False):
+    if os.geteuid() != 0:
+        return
+    try:
+        pw = pwd.getpwnam(os.environ.get("SUDO_USER") or GUEST_USER)
+    except KeyError:
+        return
+    try:
+        os.chown(path, pw.pw_uid, pw.pw_gid)
+        if recursive:
+            for root, dirs, files in os.walk(path):
+                for n in dirs + files:
+                    os.lchown(os.path.join(root, n), pw.pw_uid, pw.pw_gid)
+    except OSError:
+        pass
+
+
+def load_state(name):
+    try:
+        with open("%s/%s.json" % (STATE_DIR, name), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save_state(st):
+    os.makedirs(STATE_DIR, exist_ok=True)
+    write_file("%s/%s.json" % (STATE_DIR, st["name"]), json.dumps(st, indent=2), 0o644)
+
+
+def all_states():
+    out = []
+    try:
+        names = sorted(os.listdir(STATE_DIR))
+    except OSError:
+        return out
+    for fn in names:
+        if fn.endswith(".json"):
+            st = load_state(fn[:-5])
+            if st:
+                out.append(st)
+    return out
+
+
+def require_root():
+    """Installs write to /snap, /var; re-exec through passwordless sudo."""
+    if os.geteuid() == 0:
+        return
+    if not shutil.which("sudo"):
+        raise SnapError("access denied (try running as root; sudo not found)")
+    script = os.path.realpath(sys.argv[0])
+    os.execvp("sudo", ["sudo", "-E", sys.executable, script] + sys.argv[1:])
+
+
+# --------------------------------------------------------------------------
+# Store API
+# --------------------------------------------------------------------------
+
+def http_get(url, headers=None, timeout=60):
+    h = {"User-Agent": "dither-snap/1", "Snap-Device-Series": "16",
+         "Snap-Device-Architecture": ARCH}
+    h.update(headers or {})
+    last = None
+    for attempt in range(3):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, OSError) as e:
+            last = e
+            time.sleep(1 + attempt)
+    raise SnapError("cannot reach the snap store: %s" % getattr(last, "reason", last))
+
+
+def store_json(path):
+    try:
+        with http_get(STORE + path) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise SnapError("snap store returned HTTP %d" % e.code)
+
+
+def store_info(name):
+    fields = "architectures,base,confinement,download,revision,version,type,summary,description,title,publisher"
+    data = store_json("/v2/snaps/info/%s?fields=%s" % (urllib.parse.quote(name), fields))
+    if not data:
+        raise SnapError('snap "%s" not found' % name)
+    return data
+
+
+def parse_channel(spec):
+    """'stable' / 'latest/edge' / '22' / '22/beta' -> (track, risk)."""
+    spec = spec or "stable"
+    parts = spec.split("/")
+    if len(parts) == 1:
+        return ("latest", parts[0]) if parts[0] in RISKS else (parts[0], "stable")
+    return parts[0], parts[1]
+
+
+def pick_entry(info, name, spec):
+    track, risk = parse_channel(spec)
+    if risk not in RISKS:
+        raise SnapError('invalid channel "%s"' % spec)
+    cm = [e for e in info.get("channel-map", [])
+          if e["channel"].get("architecture") in (ARCH, "all")]
+    if not cm:
+        raise SnapError('snap "%s" has no build for architecture "%s"' % (name, ARCH))
+    in_track = [e for e in cm if e["channel"]["track"] == track]
+    # Closed channels inherit from the more stable ones: edge <- beta <- ... <- stable.
+    for r in RISKS[:RISKS.index(risk) + 1][::-1]:
+        for e in in_track:
+            if e["channel"]["risk"] == r:
+                return e
+    avail = sorted({"%s/%s" % (e["channel"]["track"], e["channel"]["risk"]) for e in cm})
+    raise SnapError('snap "%s" has no "%s/%s" release; available channels: %s'
+                    % (name, track, risk, ", ".join(avail)))
+
+
+def channel_from_args(a):
+    for r in RISKS:
+        if getattr(a, r, False):
+            return "latest/" + r
+    ch = a.channel or "latest/stable"
+    t, r = parse_channel(ch)
+    return "%s/%s" % (t, r)
+
+
+def download(url, dest, name, size, sha3):
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    h = hashlib.sha3_384()
+    done, last, tty = 0, 0.0, sys.stderr.isatty()
+    last_pct = -10
+    with http_get(url, timeout=120) as r, open(dest, "wb") as out:
+        size = size or int(r.headers.get("Content-Length") or 0)
+        while True:
+            chunk = r.read(262144)
+            if not chunk:
+                break
+            out.write(chunk)
+            h.update(chunk)
+            done += len(chunk)
+            pct = int(done * 100 / size) if size else 0
+            now = time.time()
+            if tty and now - last > 0.2:
+                last = now
+                sys.stderr.write("\rDownloading %s  %3d%% (%.1f/%.1f MB)" % (
+                    name, pct, done / 1e6, size / 1e6))
+                sys.stderr.flush()
+            elif not tty and pct >= last_pct + 20:
+                last_pct = pct
+                eprint("Downloading %s  %d%%" % (name, pct))
+    if tty:
+        sys.stderr.write("\r\033[K")
+    if sha3 and h.hexdigest() != sha3:
+        os.unlink(dest)
+        raise SnapError("download of %s failed: sha3-384 mismatch" % name)
+
+
+# --------------------------------------------------------------------------
+# Extraction
+# --------------------------------------------------------------------------
+
+def apt(*args):
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    return subprocess.call(["apt-get", "-y", "-q"] + list(args), env=env,
+                           stdout=sys.stderr, stdin=subprocess.DEVNULL)
+
+
+def ensure_unsquashfs():
+    if shutil.which("unsquashfs"):
+        return
+    eprint("Installing squashfs-tools ...")
+    pkg = ["install", "-y", "--no-install-recommends", "squashfs-tools"]
+    if apt(*pkg) != 0:
+        apt("update")
+        if apt(*pkg) != 0:
+            raise SnapError("cannot install squashfs-tools (needed to unpack snaps)")
+
+
+def unsquash(snapfile, dest, label):
+    ensure_unsquashfs()
+    part = dest + ".partial"
+    remove_path(part)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    print("Extracting %s ..." % label, flush=True)
+    # -no-xattrs: PRoot can't set xattrs; devices/ownership errors are non-fatal.
+    p = subprocess.run(["unsquashfs", "-no-xattrs", "-no-progress", "-f", "-d", part, snapfile],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if not os.path.isfile(os.path.join(part, "meta", "snap.yaml")):
+        remove_path(part)
+        raise SnapError("unpacking %s failed: %s" % (label, (p.stderr or "").strip()[-300:]))
+    os.chmod(part, 0o755)
+    remove_path(dest)
+    os.rename(part, dest)
+
+
+# --------------------------------------------------------------------------
+# Compat libraries for older bases
+# --------------------------------------------------------------------------
+
+def build_compat(base):
+    """Link base libs missing from the host userland (never glibc) into one dir."""
+    # Even core24 (== the host's noble) is linked: the host image may lack
+    # libs that the base snap ships (e.g. libkeyutils); only missing names are added.
+    root = "%s/%s/current" % (SNAP_ROOT, base)
+    if not os.path.isdir(root):
+        return
+    sysnames = set()
+    for d in ("/lib/" + TRIPLET, "/usr/lib/" + TRIPLET, "/usr/lib", "/usr/local/lib"):
+        try:
+            sysnames.update(os.listdir(d))
+        except OSError:
+            pass
+    dest = "%s/%s" % (COMPAT_DIR, base)
+    remove_path(dest)
+    os.makedirs(dest, exist_ok=True)
+
+    def consider(path, name):
+        if not name.startswith("lib") or ".so" not in name or name in sysnames or name.startswith(GLIBC_PREFIXES):
+            return
+        if not os.path.exists(path):  # dangling / absolute symlink into the base
+            return
+        link = os.path.join(dest, name)
+        if not os.path.lexists(link):
+            os.symlink(path, link)
+
+    for sub in ("lib/" + TRIPLET, "usr/lib/" + TRIPLET):
+        for dp, _, files in os.walk(os.path.join(root, sub)):
+            for n in files:
+                consider(os.path.join(dp, n), n)
+    top = os.path.join(root, "usr/lib")
+    if os.path.isdir(top):
+        for n in os.listdir(top):
+            if os.path.isfile(os.path.join(top, n)):
+                consider(os.path.join(top, n), n)
+
+
+# --------------------------------------------------------------------------
+# Install pieces
+# --------------------------------------------------------------------------
+
+def expand_snap(s, name, rev):
+    base = "%s/%s/%s" % (SNAP_ROOT, name, rev)
+    return (s.replace("${SNAP}", base).replace("$SNAP_DATA", "%s/%s/%s" % (VAR_SNAP, name, rev))
+            .replace("$SNAP_COMMON", "%s/%s/common" % (VAR_SNAP, name))
+            .replace("$SNAP", base))
+
+
+def wrapper_names(name, apps):
+    names = {}
+    for a in apps:
+        names[a] = name if a == name else "%s.%s" % (name, a)
+    if len(apps) == 1 and name not in names.values():
+        names[apps[0] + "#alias"] = name
+    return names
+
+
+def make_wrappers(name, apps, files):
+    # snapd gives services no /snap/bin entry; only real commands get wrappers.
+    apps = [a for a in apps if not a["daemon"]]
+    names = wrapper_names(name, [a["name"] for a in apps])
+    os.makedirs(SNAP_BIN, exist_ok=True)
+    for key, w in names.items():
+        app = key.split("#")[0]
+        script = '#!/bin/sh\nexec %s run %s.%s "$@"\n' % (SELF, name, app)
+        write_file("%s/%s" % (SNAP_BIN, w), script)
+        files.append("%s/%s" % (SNAP_BIN, w))
+        # Also on PATH for shells that don't add /snap/bin, unless it would shadow something.
+        clash = any(os.path.lexists("%s/%s" % (d, w)) for d in
+                    (LOCAL_BIN, "/usr/bin", "/bin", "/usr/sbin", "/usr/local/sbin"))
+        if not clash:
+            write_file("%s/%s" % (LOCAL_BIN, w), script)
+            files.append("%s/%s" % (LOCAL_BIN, w))
+    return names
+
+
+def rewrite_desktop(src, name, rev, apps, wnames, yaml_dir):
+    """Rewrite a snap's .desktop so Exec/Icon use /snap/bin and absolute paths."""
+    root = "%s/%s/%s" % (SNAP_ROOT, name, rev)
+    out = []
+    for line in open(src, encoding="utf-8", errors="replace").read().splitlines():
+        if line.startswith("Exec="):
+            parts = line[5:].split(None, 1)
+            cmd = os.path.basename(parts[0].rstrip("\"")) if parts else ""
+            w = None
+            for app in apps:
+                if cmd in (app, wnames.get(app, ""), "%s.%s" % (name, app)):
+                    w = wnames.get(app)
+            if not w:
+                w = name if os.path.lexists("%s/%s" % (SNAP_BIN, name)) else (next(iter(wnames.values()), name))
+            line = "Exec=/snap/bin/%s%s" % (w, " " + parts[1] if len(parts) > 1 else "")
+        elif line.startswith("Icon="):
+            ic = line[5:].strip()
+            if "$SNAP" in ic or "${SNAP}" in ic:
+                ic = expand_snap(ic, name, rev)
+            elif not ic.startswith("/"):
+                for cand in (ic + ".png", ic + ".svg", "icon.png", name + ".png", "icon.svg", name + ".svg"):
+                    if os.path.isfile("%s/meta/gui/%s" % (root, cand)):
+                        ic = "%s/meta/gui/%s" % (root, cand)
+                        break
+            line = "Icon=" + ic
+        out.append(line)
+    out.append("X-SnapInstanceName=" + name)
+    return "\n".join(out) + "\n"
+
+
+def make_desktop_files(name, rev, apps, wnames, files):
+    gui = "%s/%s/%s/meta/gui" % (SNAP_ROOT, name, rev)
+    if not os.path.isdir(gui):
+        return
+    for fn in sorted(os.listdir(gui)):
+        if fn.endswith(".desktop"):
+            dest = "%s/%s_%s" % (DESKTOP_DIR, name, fn)
+            write_file(dest, rewrite_desktop(os.path.join(gui, fn), name, rev, apps, wnames, gui), 0o644)
+            files.append(dest)
+
+
+def make_layouts(name, rev, meta, files):
+    layout = meta.get("layout")
+    if not isinstance(layout, dict):
+        return
+    for path, spec in layout.items():
+        if not isinstance(spec, dict) or not path.startswith("/"):
+            continue
+        src = spec.get("bind") or spec.get("bind-file") or spec.get("symlink")
+        if not src or os.path.lexists(path):
+            continue
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            os.symlink(expand_snap(str(src), name, rev), path)
+            files.append(path)
+        except OSError:
+            pass
+
+
+def slot_read_paths(pmeta, provider, content):
+    for sname, slot in (pmeta.get("slots") or {}).items():
+        if not isinstance(slot, dict) or slot.get("interface") != "content":
+            continue
+        if (slot.get("content") or sname) != content:
+            continue
+        reads = slot.get("read")
+        if reads is None and isinstance(slot.get("source"), dict):
+            reads = slot["source"].get("read")
+        if isinstance(reads, str):
+            reads = [reads]
+        out = []
+        for r in reads or []:
+            r = str(r)
+            if "$SNAP" in r:
+                r = expand_snap(r, provider, "current")
+            else:
+                r = "%s/%s/current/%s" % (SNAP_ROOT, provider, r.lstrip("/"))
+            out.append(r.rstrip("/") or "/")
+        return out
+    return []
+
+
+def link_content(name):
+    """Point each content-plug target at its default provider's exported dirs."""
+    st = load_state(name)
+    if not st:
+        return
+    meta = read_snap_yaml("%s/%s/%s" % (SNAP_ROOT, name, st["revision"]))
+    for pname, plug in (meta.get("plugs") or {}).items():
+        if not isinstance(plug, dict) or plug.get("interface") != "content":
+            continue
+        prov = str(plug.get("default-provider") or "").split(":")[0]
+        target = plug.get("target")
+        pst = load_state(prov) if prov else None
+        if not (target and pst):
+            continue
+        pmeta = read_snap_yaml("%s/%s/%s" % (SNAP_ROOT, prov, pst["revision"]))
+        reads = [r for r in slot_read_paths(pmeta, prov, plug.get("content") or pname)
+                 if os.path.exists(r)]  # e.g. $SNAP_DATA sources only exist with snapd daemons
+        target = expand_snap(str(target), name, st["revision"])
+        if not reads or not (not os.path.lexists(target) or
+                             (os.path.isdir(target) and not os.path.islink(target) and not os.listdir(target))):
+            continue
+        try:
+            if os.path.isdir(target) and not os.path.islink(target):
+                os.rmdir(target)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            if len(reads) == 1:
+                os.symlink(reads[0], target)
+            else:
+                os.makedirs(target)
+                for r in reads:
+                    os.symlink(r, os.path.join(target, os.path.basename(r.rstrip("/")) or "root"))
+        except OSError as e:
+            eprint("warning: cannot link content for %s: %s" % (name, e))
+
+
+def tear_down_files(st):
+    for f in st.get("files", []):
+        remove_path(f)
+
+
+def has_electron(root, binname):
+    if binname in ("chromium", "chrome", "electron", "code"):
+        return True
+    base_depth = root.rstrip("/").count("/")
+    for dp, dirs, files in os.walk(root):
+        if dp.count("/") - base_depth >= 3:
+            dirs[:] = []
+        if "chrome-sandbox" in files or "chrome_crashpad_handler" in files:
+            return True
+    return False
+
+
+def install_stub_snapctl():
+    path = LOCAL_BIN + "/snapctl"
+    if not os.path.exists(path):
+        write_file(path, "#!/bin/sh\n# Stub: no snapd here, so every query is a successful no-op.\nexit 0\n")
+
+
+def finish_install(name, rev, info, old, ctx):
+    """Everything after the snap tree exists at /snap/<name>/<rev>."""
+    root = "%s/%s/%s" % (SNAP_ROOT, name, rev)
+    meta = read_snap_yaml(root)
+    stype = str(meta.get("type") or "app")
+    base = meta.get("base")
+    if stype in LAYER_TYPES:
+        base = None
+    elif base is None:
+        base = "core"
+    if base and base != "bare":
+        install_one(base, "latest/stable", ctx, as_dep=True)
+    for pname, plug in (meta.get("plugs") or {}).items():
+        if isinstance(plug, dict) and plug.get("interface") == "content" and plug.get("default-provider"):
+            prov = str(plug["default-provider"]).split(":")[0]
+            try:
+                install_one(prov, "latest/stable", ctx, as_dep=True)
+            except SnapError as e:
+                eprint("warning: cannot install content provider %s: %s" % (prov, e))
+
+    os.makedirs("%s/%s/%s" % (VAR_SNAP, name, rev), exist_ok=True)
+    os.makedirs("%s/%s/common" % (VAR_SNAP, name), exist_ok=True)
+    if old and old["revision"] != rev:
+        olddata = "%s/%s/%s" % (VAR_SNAP, name, old["revision"])
+        if os.path.isdir(olddata):
+            shutil.copytree(olddata, "%s/%s/%s" % (VAR_SNAP, name, rev), symlinks=True, dirs_exist_ok=True)
+    for d in ("%s/%s" % (VAR_SNAP, name), "%s/%s/%s" % (VAR_SNAP, name, rev), "%s/%s/common" % (VAR_SNAP, name)):
+        os.chmod(d, 0o755)
+        chown_guest(d)
+    set_symlink(rev, "%s/%s/current" % (SNAP_ROOT, name))
+
+    if old:
+        tear_down_files(old)
+    files = []
+    app_meta = meta.get("apps") if isinstance(meta.get("apps"), dict) else {}
+    apps = [{"name": a, "daemon": bool(isinstance(v, dict) and v.get("daemon"))}
+            for a, v in app_meta.items()]
+    wnames = {}
+    if any(not a["daemon"] for a in apps) and stype not in LAYER_TYPES:
+        install_stub_snapctl()
+        wnames = make_wrappers(name, apps, files)
+        make_desktop_files(name, rev, [a["name"] for a in apps],
+                           {k: v for k, v in wnames.items() if "#" not in k}, files)
+    make_layouts(name, rev, meta, files)
+
+    conf = str(meta.get("confinement") or info.get("confinement") or "strict")
+    first = apps[0]["name"] if apps else name
+    st = {
+        "name": name, "revision": rev, "version": str(info.get("version") or meta.get("version") or ""),
+        "channel": info.get("channel", "latest/stable"), "confinement": conf, "base": base,
+        "type": stype, "apps": apps, "files": files, "publisher": info.get("publisher", ""),
+        "summary": str(meta.get("summary") or ""),
+        "installed": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "electron": has_electron(root, first),
+    }
+    save_state(st)
+    if stype in LAYER_TYPES:
+        build_compat(name)
+    link_content(name)
+    # Newly installed providers complete other snaps' content targets.
+    for other in all_states():
+        if other["name"] != name:
+            link_content(other["name"])
+    if old and old["revision"] != rev:
+        remove_path("%s/%s/%s" % (SNAP_ROOT, name, old["revision"]))
+        remove_path("%s/%s/%s" % (VAR_SNAP, name, old["revision"]))
+    return st
+
+
+def install_one(name, channel, ctx, as_dep=False):
+    old = load_state(name)
+    if as_dep and old:
+        return old
+    if name in ctx["busy"]:
+        return old
+    ctx["busy"].add(name)
+    try:
+        info = store_info(name)
+        entry = pick_entry(info, name, channel)
+        rev = str(entry["revision"])
+        if old and old["revision"] == rev and os.path.isdir("%s/%s/%s" % (SNAP_ROOT, name, rev)):
+            if not ctx.get("quiet"):
+                print('snap "%s" is already installed' % name)
+            return old
+        sn = info.get("snap", {})
+        pub = (sn.get("publisher") or {})
+        ver = entry.get("version") or sn.get("version") or ""
+        dl = entry["download"]
+        print("Installing %s (%s) %s" % (name, entry["channel"]["name"], ver), flush=True)
+        os.makedirs(TMP_DIR, exist_ok=True)
+        tmp = "%s/%s_%s.snap" % (TMP_DIR, name, rev)
+        download(dl["url"], tmp, name, dl.get("size"), dl.get("sha3-384"))
+        try:
+            unsquash(tmp, "%s/%s/%s" % (SNAP_ROOT, name, rev), name)
+        finally:
+            remove_path(tmp)
+        extra = {"version": ver, "channel": "%s/%s" % (entry["channel"]["track"], entry["channel"]["risk"]),
+                 "confinement": entry.get("confinement"),
+                 "publisher": pub.get("display-name") or pub.get("username") or ""}
+        st = finish_install(name, rev, extra, old, ctx)
+        print("%s %s from %s installed" % (name, st["version"], st["publisher"] or "unknown publisher"))
+        if not as_dep:
+            note_daemons(st)
+        return st
+    finally:
+        ctx["busy"].discard(name)
+
+
+def note_daemons(st):
+    d = [a["name"] for a in st["apps"] if a["daemon"]]
+    if d:
+        print("note: %s has services (%s) which are not started automatically; "
+              "start one with: snap run %s.%s" % (st["name"], ", ".join(d), st["name"], d[0]))
+
+
+def install_local(path, ctx):
+    ensure_unsquashfs()
+    stage = "%s/.local-%d" % (SNAP_ROOT, os.getpid())
+    unsquash(path, stage, os.path.basename(path))
+    try:
+        name = str(read_snap_yaml(stage).get("name") or "")
+        if not name:
+            raise SnapError("snap has no name")
+        rev = "x1"
+        old = load_state(name)
+        os.makedirs("%s/%s" % (SNAP_ROOT, name), exist_ok=True)
+        remove_path("%s/%s/%s" % (SNAP_ROOT, name, rev))
+        os.rename(stage, "%s/%s/%s" % (SNAP_ROOT, name, rev))
+    finally:
+        remove_path(stage)
+    info = {"channel": "-", "publisher": "", "version": ""}
+    st = finish_install(name, rev, info, old, ctx)
+    print("%s %s installed" % (name, st["version"]))
+    note_daemons(st)
+
+
+# --------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------
+
+def cmd_install(argv):
+    import argparse
+    ap = argparse.ArgumentParser(prog="snap install", add_help=False)
+    for f in ("classic", "devmode", "jailmode", "dangerous") + tuple(RISKS):
+        ap.add_argument("--" + f, action="store_true")
+    ap.add_argument("--channel")
+    ap.add_argument("--revision")
+    ap.add_argument("--name")
+    ap.add_argument("names", nargs="*")
+    a, _ = ap.parse_known_args(argv)
+    if not a.names:
+        raise SnapError("the required argument `<snap>` was not provided")
+    require_root()
+    channel = channel_from_args(a)
+    ctx = {"busy": set()}
+    os.makedirs(STATE_DIR, exist_ok=True)
+    for n in a.names:
+        if n.endswith(".snap") or os.sep in n:
+            if not os.path.isfile(n):
+                raise SnapError('cannot open "%s": no such file' % n)
+            install_local(os.path.abspath(n), ctx)
+        else:
+            install_one(n, channel, ctx)
+
+
+def cmd_remove(argv):
+    purge = "--purge" in argv
+    names = [x for x in argv if not x.startswith("-")]
+    if not names:
+        raise SnapError("the required argument `<snap>` was not provided")
+    require_root()
+    for n in names:
+        st = load_state(n)
+        if not st:
+            raise SnapError('snap "%s" is not installed' % n)
+        for o in all_states():
+            if o["name"] == n:
+                continue
+            if o.get("base") == n or n in required_providers(o):
+                raise SnapError('snap "%s" is required by "%s"' % (n, o["name"]))
+        print("Removing %s ..." % n, flush=True)
+        tear_down_files(st)
+        for p in ("%s/%s" % (SNAP_ROOT, n), "%s/%s" % (VAR_SNAP, n),
+                  "%s/%s.json" % (STATE_DIR, n), "%s/%s" % (COMPAT_DIR, n)):
+            remove_path(p)
+        if purge:
+            home = pwd_home()
+            remove_path("%s/snap/%s" % (home, n))
+        print("%s removed" % n)
+
+
+def required_providers(st):
+    try:
+        meta = read_snap_yaml("%s/%s/%s" % (SNAP_ROOT, st["name"], st["revision"]))
+    except SnapError:
+        return set()
+    return {str(p["default-provider"]).split(":")[0] for p in (meta.get("plugs") or {}).values()
+            if isinstance(p, dict) and p.get("default-provider")}
+
+
+def pwd_home():
+    try:
+        return pwd.getpwnam(os.environ.get("SUDO_USER") or GUEST_USER).pw_dir
+    except KeyError:
+        return os.path.expanduser("~")
+
+
+def cmd_list(argv):
+    states = all_states()
+    if not states:
+        eprint("No snaps are installed yet.")
+        return
+    rows = [("Name", "Version", "Rev", "Tracking", "Notes")]
+    for s in states:
+        notes = []
+        if s["type"] in LAYER_TYPES:
+            notes.append("base" if s["type"] == "base" else s["type"])
+        if s["confinement"] == "classic":
+            notes.append("classic")
+        rows.append((s["name"], s["version"] or "-", s["revision"], s["channel"], ",".join(notes) or "-"))
+    table(rows)
+
+
+def table(rows):
+    w = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip())
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", str(s or "")).strip()
+
+
+def cmd_find(argv):
+    tsv = "--tsv" in argv
+    q = " ".join(x for x in argv if not x.startswith("-"))
+    if not q:
+        raise SnapError("please provide a search term")
+    data = store_json("/v2/snaps/find?q=%s&fields=title,summary,version,publisher" % urllib.parse.quote(q))
+    results = (data or {}).get("results", [])
+    if not results:
+        eprint('No matching snaps for "%s"' % q)
+        return
+    rows = []
+    for r in results:
+        sn = r.get("snap", {})
+        pub = sn.get("publisher") or {}
+        rows.append((r.get("name", ""), clean(sn.get("version")),
+                     clean(pub.get("display-name") or pub.get("username")), clean(sn.get("summary"))))
+    if tsv:
+        for r in rows:
+            print("\t".join(r))
+    else:
+        table([("Name", "Version", "Publisher", "Summary")] +
+              [(n, v or "-", p or "-", s) for n, v, p, s in rows])
+
+
+def cmd_info(argv):
+    names = [x for x in argv if not x.startswith("-")]
+    if not names:
+        raise SnapError("the required argument `<snap>` was not provided")
+    for n in names:
+        st = load_state(n)
+        try:
+            info = store_info(n)
+        except SnapError:
+            if not st:
+                raise
+            info = {}
+        sn = info.get("snap", {})
+        pub = sn.get("publisher") or {}
+        print("name:      %s" % n)
+        print("summary:   %s" % clean(sn.get("summary") or (st or {}).get("summary")))
+        if pub:
+            print("publisher: %s" % (pub.get("display-name") or pub.get("username")))
+        print("store-url: https://snapcraft.io/%s" % n)
+        if sn.get("description"):
+            print("description: |")
+            for ln in sn["description"].strip().splitlines():
+                print("  " + ln)
+        chans = [e for e in info.get("channel-map", []) if e["channel"].get("architecture") in (ARCH, "all")]
+        if chans:
+            print("channels:")
+            for e in chans:
+                print("  %s: %s (%s) %s" % (e["channel"]["name"] if e["channel"]["track"] != "latest"
+                                          else e["channel"]["risk"], e.get("version", ""),
+                                          e["revision"], e.get("confinement", "")))
+        if st:
+            print("installed: %s (%s) %s" % (st["version"], st["revision"], st["channel"]))
+        else:
+            print("installed: -")
+        print()
+
+
+def cmd_refresh(argv):
+    names = [x for x in argv if not x.startswith("-")]
+    require_root()
+    ctx = {"busy": set(), "quiet": True}
+    targets = names or [s["name"] for s in all_states()]
+    changed = False
+    for n in targets:
+        st = load_state(n)
+        if not st:
+            raise SnapError('snap "%s" is not installed' % n)
+        if st["revision"].startswith("x"):
+            continue
+        before = st["revision"]
+        new = install_one(n, st["channel"], ctx)
+        if new and new["revision"] != before:
+            changed = True
+            print('snap "%s" refreshed' % n)
+    if not changed:
+        eprint("All snaps up to date.")
+
+
+# ---- run ----
+
+def expand_vars(s, env):
+    def sub(m):
+        var, op, word = m.group(1), m.group(2), m.group(3)
+        val = env.get(var or m.group(4), "")
+        if op == ":+":
+            return expand_vars(word, env) if val else ""
+        if op == ":-":
+            return val or expand_vars(word, env)
+        return val
+    return re.sub(r"\$\{(\w+)(?:(:[+-])([^}]*))?\}|\$(\w+)", sub, str(s))
+
+
+def cmd_run(argv):
+    argv = list(argv)
+    shell = False
+    while argv and argv[0].startswith("-") and argv[0] != "--":
+        shell = shell or argv[0] == "--shell"
+        argv.pop(0)  # other options (--command=..., --hook=...) are meaningless here
+    if argv and argv[0] == "--":
+        argv.pop(0)
+    if not argv:
+        raise SnapError("the required argument `<snap>` was not provided")
+    target, args = argv[0], argv[1:]
+    name, _, appname = target.partition(".")
+    st = load_state(name)
+    if not st:
+        raise SnapError('snap "%s" is not installed' % name)
+    names = [a["name"] for a in st["apps"]]
+    if not appname:
+        if name in names:
+            appname = name
+        elif len(names) == 1:
+            appname = names[0]
+        else:
+            raise SnapError('snap "%s" has several apps (%s); use snap run %s.<app>'
+                            % (name, ", ".join(names), name))
+    if appname not in names:
+        raise SnapError('snap "%s" has no app "%s"' % (name, appname))
+    rev = st["revision"]
+    root = "%s/%s/%s" % (SNAP_ROOT, name, rev)
+    meta = read_snap_yaml(root)
+    app = meta["apps"][appname] or {}
+    home = os.environ.get("HOME") or pwd_home()
+    classic = st["confinement"] == "classic"
+
+    env = dict(os.environ)
+    env.update({
+        "SNAP": root, "SNAP_NAME": name, "SNAP_INSTANCE_NAME": name, "SNAP_VERSION": st["version"],
+        "SNAP_REVISION": rev, "SNAP_ARCH": ARCH, "SNAP_LIBRARY_PATH": "/var/lib/snapd/lib/gl",
+        "SNAP_DATA": "%s/%s/%s" % (VAR_SNAP, name, rev), "SNAP_COMMON": "%s/%s/common" % (VAR_SNAP, name),
+        "SNAP_USER_DATA": "%s/snap/%s/%s" % (home, name, rev),
+        "SNAP_USER_COMMON": "%s/snap/%s/common" % (home, name),
+        "SNAP_REAL_HOME": home, "SNAP_EUID": str(os.geteuid()), "SNAP_UID": str(os.getuid()),
+        "SNAP_COOKIE": "dither", "SNAP_CONTEXT": "dither",
+    })
+    for d in (env["SNAP_USER_DATA"], env["SNAP_USER_COMMON"]):
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError:
+            pass
+
+    if not classic:
+        env["PATH"] = ":".join("%s/%s" % (root, d) for d in ("usr/sbin", "usr/bin", "sbin", "bin")) \
+            + ":" + env.get("PATH", "")
+        compat = None
+        libs = [root + "/" + d for d in ("lib/" + TRIPLET, "usr/lib/" + TRIPLET, "usr/lib", "lib")
+                if os.path.isdir(root + "/" + d)]
+        libs += [x for x in env.get("LD_LIBRARY_PATH", "").split(":") if x]
+        base = st.get("base")
+        if base and base != "bare":
+            cdir = "%s/%s" % (COMPAT_DIR, base)
+            if not os.path.isdir(cdir) and os.access(COMPAT_DIR if os.path.isdir(COMPAT_DIR) else "/", os.W_OK):
+                build_compat(base)
+            if os.path.isdir(cdir):
+                compat = cdir
+        env["LD_LIBRARY_PATH"] = ":".join(libs)
+
+    for source in (meta.get("environment"), app.get("environment")):
+        if isinstance(source, dict):
+            for k, v in source.items():
+                env[k] = expand_vars(v, env)
+
+    if shell:
+        os.execvpe("/bin/bash", ["bash"] + args, env)
+    cmd = []
+    for chain in list(app.get("command-chain") or []):
+        cmd += resolve_cmd(expand_vars(chain, env), root, one=True)
+    if not classic and compat:
+        # The compat libs must come last in LD_LIBRARY_PATH, but command-chain
+        # scripts (desktop-launch, gpu wrappers) append their own dirs, so add ours
+        # in a shim that runs after the whole chain.
+        cmd += ["/bin/sh", "-c", 'LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}%s"; '
+                'export LD_LIBRARY_PATH; exec "$@"' % compat, "sh"]
+    command = app.get("command")
+    if not command:
+        raise SnapError('app "%s.%s" has no command' % (name, appname))
+    main = resolve_cmd(expand_vars(command, env), root)
+    cmd += main
+    exe = os.path.basename(main[0]) if main else ""
+    if (st.get("electron") or exe in ("chromium", "chrome", "electron", "code")) \
+            and "--no-sandbox" not in args and "--no-sandbox" not in cmd:
+        cmd.append("--no-sandbox")  # no user namespaces under PRoot
+    cmd += args
+    try:
+        os.execvpe(cmd[0], cmd, env)
+    except OSError as e:
+        raise SnapError("cannot execute %s: %s" % (cmd[0], e.strerror))
+
+
+def resolve_cmd(text, root, one=False):
+    parts = shlex.split(text)
+    if not parts:
+        return parts
+    if not parts[0].startswith("/") and os.path.exists(os.path.join(root, parts[0])):
+        parts[0] = os.path.join(root, parts[0])
+    return parts
+
+
+def cmd_version(argv):
+    try:
+        rel = [l.split("=", 1)[1].strip('"\n') for l in open("/etc/os-release") if l.startswith("VERSION_ID=")][0]
+    except (OSError, IndexError):
+        rel = "unknown"
+    print("snap    %s\nsnapd   none (dither snap shim)\nseries  16\nubuntu  %s" % (VERSION, rel))
+
+
+HELP = """Usage: snap <command> [<options>...]
+
+A snapd-free snap client for Dither Launcher (apps run unconfined).
+
+Commands:
+  find [--tsv] <query>   Search the store
+  info <snap>...         Show details about snaps
+  install <snap>...      Install snaps (--channel=X, --classic, --edge, ./file.snap --dangerous)
+  remove [--purge] <snap>...
+  list                   List installed snaps
+  refresh [<snap>...]    Update snaps
+  run <snap>[.<app>] [args...]
+  version                Show version information
+"""
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] in ("help", "--help", "-h"):
+        print(HELP)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    table_ = {"install": cmd_install, "remove": cmd_remove, "list": cmd_list, "find": cmd_find,
+              "search": cmd_find, "info": cmd_info, "run": cmd_run, "refresh": cmd_refresh,
+              "version": cmd_version, "--version": cmd_version}
+    if cmd in table_:
+        table_[cmd](rest)
+        return 0
+    if cmd in UNSUPPORTED_NOOP:
+        eprint("note: 'snap %s' is a no-op here (no snapd; snaps run unconfined)." % cmd)
+        return 0
+    if cmd in UNSUPPORTED_FAIL:
+        eprint("error: 'snap %s' is not supported without snapd." % cmd)
+        return 1
+    eprint('error: unknown command "%s", see \'snap help\'.' % cmd)
+    return 1
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    try:
+        sys.exit(main())
+    except SnapError as e:
+        eprint("error: %s" % e)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        eprint()
+        sys.exit(130)
+    except BrokenPipeError:
+        sys.exit(0)

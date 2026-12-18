@@ -48,6 +48,7 @@ import design.dither.components.CircleStyle
 import design.dither.components.EmptyState
 import design.dither.components.ListRow
 import design.dither.components.LoadingIndicator
+import design.dither.components.PillButton
 import design.dither.components.ScreenHeader
 import design.dither.dither.Illustration
 import design.dither.dither.ditherScrollEdges
@@ -106,6 +107,12 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             itemsIndexed(run.turns, key = { i, t -> "${t.started}-$i" }) { i, turn ->
                 val live = run.running && i == run.turns.lastIndex
                 TurnView(turn, if (live) run.live else turn.output, live, spec?.name ?: run.agentId)
+                // A finished answer that merely talks about logins isn't a sign-in error; failures and short replies are.
+                if (!live && i == run.turns.lastIndex && spec != null && (turn.exit != 0 || turn.output.length < 400) && app.agents.needsSignIn(turn.output)) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        PillButton("Sign in to ${spec.name}", { app.signIn(spec.id) }, icon = Glyphs.Key, compact = true)
+                    }
+                }
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
@@ -122,7 +129,7 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             CircleIconButton(
                 Glyphs.Send, "Send",
                 {
-                    app.runs.reply(run, reply.trim())
+                    if (!app.slashCommand(reply, run.agentId, run.dir)) app.runs.reply(run, reply.trim())
                     reply = ""
                 },
                 style = CircleStyle.Filled, enabled = reply.isNotBlank() && !run.running,
@@ -158,7 +165,7 @@ private fun TurnView(turn: Turn, output: String, live: Boolean, agentName: Strin
                 when (turn.exit) {
                     130 -> "Stopped"
                     -1 -> "Interrupted"
-                    else -> "Ended with exit code ${turn.exit}. If it asks you to sign in, open the agent from Agents and choose Sign in."
+                    else -> "Ended with exit code ${turn.exit}."
                 },
                 style = type.small, color = colors.danger,
             )

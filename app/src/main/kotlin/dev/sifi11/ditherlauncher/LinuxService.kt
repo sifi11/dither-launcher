@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -36,12 +37,21 @@ class LinuxService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
-            notification(this, reasons),
-            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
-        )
+        val started = runCatching {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification(this, reasons),
+                if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
+            )
+        }
+        if (started.isFailure) {
+            // Android 12+ refuses a foreground service started from the background; DitherApp asks again when the launcher is next on screen.
+            Log.w(TAG, "Couldn't go foreground", started.exceptionOrNull())
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        running = true
         // A task must keep going with the screen off; a terminal or display left open needn't.
         val busy = Keepalive.busy.value
         if (busy && wakeLock == null) {
@@ -55,6 +65,7 @@ class LinuxService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         wakeLock?.release()
         wakeLock = null
         super.onDestroy()
@@ -64,6 +75,10 @@ class LinuxService : Service() {
         private const val CHANNEL = "linux"
         private const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "stop"
+        private const val TAG = "LinuxService"
+
+        /** True while the service is in the foreground, when it can be told about changes from the background too. */
+        @Volatile private var running = false
 
         fun channel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -92,13 +107,22 @@ class LinuxService : Service() {
                 .build()
         }
 
+        /**
+         * Starts, updates or stops the service to match [Keepalive]. This runs whenever something
+         * starts or ends, often while another app is in front (a sign-in in the browser, say), and
+         * Android 12+ throws if a background app starts a foreground service: that used to crash
+         * the launcher and kill whatever was running. A running foreground service can still be
+         * told about changes; one that couldn't start is started when the launcher is next visible.
+         */
         fun update(context: Context) {
             val intent = Intent(context, LinuxService::class.java)
-            if (Keepalive.reasons.value.isEmpty()) {
-                context.startService(intent.setAction(ACTION_STOP))
-            } else {
-                ContextCompat.startForegroundService(context, intent)
-            }
+            runCatching {
+                when {
+                    Keepalive.reasons.value.isEmpty() -> if (running) context.startService(intent.setAction(ACTION_STOP))
+                    running -> context.startService(intent)
+                    else -> ContextCompat.startForegroundService(context, intent)
+                }
+            }.onFailure { Log.w(TAG, "Couldn't update the Linux service", it) }
         }
     }
 }

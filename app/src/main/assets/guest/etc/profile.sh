@@ -1,6 +1,7 @@
 # Dither Launcher: the shell inside the launcher's Ubuntu.
 [[ -f ~/.config/dither/env ]] && set -a && . ~/.config/dither/env && set +a
 export DISPLAY=${DISPLAY:-:1}
+case ":$PATH:" in *":/snap/bin:"*) ;; *) export PATH="$PATH:/snap/bin" ;; esac
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 if [[ $- == *i* && -z ${DITHER_QUIET:-} && -z ${DITHER_GREETED:-} ]]; then
     export DITHER_GREETED=1

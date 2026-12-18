@@ -8,11 +8,13 @@ import android.net.Uri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import dev.sifi11.ditherlauncher.agents.AgentCatalog
 import dev.sifi11.ditherlauncher.agents.Agents
 import dev.sifi11.ditherlauncher.agents.Runs
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.Apps
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
+import dev.sifi11.ditherlauncher.apps.LaunchTarget
 import dev.sifi11.ditherlauncher.bridge.Bridge
 import dev.sifi11.ditherlauncher.bridge.Commands
 import dev.sifi11.ditherlauncher.data.Settings
@@ -82,6 +84,8 @@ class DitherApp : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 foreground = true
+                // Anything that started while the launcher was in the background is kept alive from now on.
+                LinuxService.update(this@DitherApp)
                 agents.refresh()
                 apps.reloadLinux()
             }
@@ -125,12 +129,25 @@ class DitherApp : Application() {
         }
     }
 
+    /** Opens what a Linux package installed: its app, or its command in a terminal or on the display. */
+    fun openPackage(target: LaunchTarget) {
+        when (target) {
+            is LaunchTarget.App -> openApp(target.entry)
+            is LaunchTarget.Command -> if (target.gui) {
+                display.launch(listOf("/bin/bash", "-lc", "exec ${target.command}"))
+            } else {
+                val tab = terminals.open(listOf("/bin/bash", "-lc", target.command), label = target.label)
+                UiBus.send(UiEvent.ShowTerminal(tab.id))
+            }
+        }
+    }
+
     /** An agent's interactive session in a new terminal tab: fresh, seeded with a prompt, or resumed. */
     fun openAgent(id: String, prompt: String? = null, cwd: String = "${GuestUser.Dither.home}/work", resume: Boolean = false): Int? {
         val spec = agents.spec(id) ?: return null
         val command = when {
             resume && spec.resume != null -> spec.resume
-            prompt != null && spec.interactivePrompt != null -> dev.sifi11.ditherlauncher.agents.AgentCatalog.fill(spec.interactivePrompt, prompt)
+            prompt != null && spec.interactivePrompt != null -> AgentCatalog.fill(spec.interactivePrompt, prompt)
             else -> spec.interactive
         }
         linux.paths.host(cwd).mkdirs()
@@ -139,11 +156,44 @@ class DitherApp : Application() {
         return tab.id
     }
 
+    /**
+     * Runs the agent's own sign-in in a terminal tab: a login needs a real terminal for its menus,
+     * links and pasted codes, so it can never happen inside a headless task.
+     */
     fun signIn(id: String) {
         val spec = agents.spec(id) ?: return
-        val command = spec.login.command ?: spec.interactive
+        val command = spec.login.command ?: spec.interactivePrompt?.let { AgentCatalog.fill(it, "/login") } ?: spec.interactive
         val tab = terminals.open(listOf("/usr/local/lib/dither/run.sh") + command, cwd = "${GuestUser.Dither.home}/work", label = "Sign in: ${spec.name}", agentId = id, env = spec.env)
+        if (spec.login.hint.isNotBlank()) UiBus.send(UiEvent.Toast(spec.login.hint.substringBefore(". ").take(140)))
         UiBus.send(UiEvent.ShowTerminal(tab.id))
+    }
+
+    /**
+     * A prompt like "/login" or "/login codex", typed where a task would start or continue.
+     * Headless runs can't sign in (Claude answers "/login isn't available in this environment"),
+     * so these open the agent's sign-in, or its interactive screen, in a terminal instead.
+     * [agentId] is the task's agent, or null for the default. Returns false for anything else,
+     * including prompts that merely start with a path such as "/etc/hosts".
+     */
+    fun slashCommand(text: String, agentId: String? = null, cwd: String = "${GuestUser.Dither.home}/work"): Boolean {
+        val match = Regex("""^/([A-Za-z][\w-]*)(?:\s+(.*))?$""", RegexOption.DOT_MATCHES_ALL).matchEntire(text.trim()) ?: return false
+        val word = match.groupValues[1].lowercase()
+        val rest = match.groupValues[2].trim()
+        val named = rest.takeIf { it.isNotEmpty() && ' ' !in it }?.let { agents.find(it) }
+        val agent = named ?: agentId?.let { agents.spec(it) }
+            ?: (settings.defaultAgent.takeIf { agents.installed(it) } ?: agents.installedAgents.firstOrNull()?.id)?.let { agents.spec(it) }
+        when (word) {
+            in loginWords, in logoutWords -> {
+                if (agent == null || !agents.installed(agent.id)) {
+                    UiBus.send(UiEvent.Toast(if (agent == null) "Install an agent first" else "${agent.name} isn't installed"))
+                    return true
+                }
+                if (word in loginWords) signIn(agent.id)
+                else openAgent(agent.id, prompt = "/logout", cwd = cwd)
+                return true
+            }
+        }
+        return false
     }
 
     fun cardAction(card: Card) {
@@ -164,6 +214,9 @@ class DitherApp : Application() {
     }
 
     companion object {
+        private val loginWords = setOf("login", "signin", "sign-in", "auth")
+        private val logoutWords = setOf("logout", "signout", "sign-out")
+
         lateinit var instance: DitherApp
             private set
     }
