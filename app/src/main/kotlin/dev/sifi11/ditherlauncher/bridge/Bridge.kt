@@ -29,14 +29,21 @@ class Bridge(private val socketFile: File, private val handle: (args: List<Strin
         socket.bind(LocalSocketAddress(socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM))
         listener = socket
         val server = LocalServerSocket(socket.fileDescriptor).also { this.server = it }
+        // The accept loop holds the bound socket itself. If only a field held it, R8 could drop the
+        // field, the socket would be collected, and its finalizer would close the fd under the server.
         thread(name = "dither-bridge", isDaemon = true) {
-            while (true) {
-                val client = try {
-                    server.accept()
-                } catch (e: Exception) {
-                    break
+            try {
+                while (true) {
+                    val client = try {
+                        server.accept()
+                    } catch (e: Exception) {
+                        if (this.server === server) Log.e("DitherBridge", "Bridge stopped accepting", e)
+                        break
+                    }
+                    thread(name = "dither-bridge-client", isDaemon = true) { serve(client) }
                 }
-                thread(name = "dither-bridge-client", isDaemon = true) { serve(client) }
+            } finally {
+                runCatching { socket.close() }
             }
         }
     }

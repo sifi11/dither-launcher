@@ -15,6 +15,7 @@ import androidx.core.content.FileProvider
 import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.display.DisplayState
 import dev.sifi11.ditherlauncher.Notifier
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
@@ -118,7 +119,14 @@ class Commands(private val app: DitherApp) {
             appendLine("device\t${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
             appendLine("agents\t${agents.ifEmpty { "none installed" }}")
             appendLine("tasks\t${app.runs.active.size} working")
-            append("display\t${app.display.state.value.javaClass.simpleName.lowercase()}")
+            // Spelled out: class names are renamed in minified release builds.
+            val display = when (val d = app.display.state.value) {
+                DisplayState.Stopped -> "stopped"
+                DisplayState.Starting -> "starting"
+                DisplayState.Running -> "running"
+                is DisplayState.Failed -> "failed: ${d.message}"
+            }
+            append("display\t$display")
         }
     }
 
