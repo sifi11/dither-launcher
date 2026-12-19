@@ -33,6 +33,21 @@ class AgentSpec(
     val instructionsFile: String?,
     val downloadMb: Int,
     val installedMb: Int,
+    /** Which [AgentStream] reads the output when [streamArgs] are added; null when the agent only prints text. */
+    val stream: String? = null,
+    val streamArgs: List<String> = emptyList(),
+    /** The "latest session here" flag in the resume commands, and what names one session instead. */
+    val sessionFlag: String? = null,
+    val sessionArgs: List<String> = emptyList(),
+    /** Asks something on the side of {session}, leaving it untouched. */
+    val side: List<String>? = null,
+    /** Opens the conversation in a terminal with {prompt} typed in; null if the agent can't. */
+    val resumePrompt: List<String>? = null,
+    /** Commands that set a flag for the rest of a task, e.g. model to --model {value}. */
+    val options: Map<String, List<String>> = emptyMap(),
+    val commands: List<SlashCommand> = emptyList(),
+    /** A shell script that prints the commands the agent has right now, skills and all. */
+    val listCommands: String? = null,
 )
 
 object AgentCatalog {
@@ -75,6 +90,15 @@ object AgentCatalog {
             instructionsFile = o.text("instructionsFile").ifEmpty { null },
             downloadMb = o.optInt("approxDownloadMb"),
             installedMb = o.optInt("approxInstalledMb"),
+            stream = o.text("stream").ifEmpty { null },
+            streamArgs = o.strings("streamArgs").orEmpty(),
+            sessionFlag = o.text("sessionFlag").ifEmpty { null },
+            sessionArgs = o.strings("sessionArgs").orEmpty(),
+            side = o.strings("side"),
+            resumePrompt = o.strings("resumePrompt"),
+            options = o.optJSONObject("options")?.let { e -> e.keys().asSequence().associateWith { e.strings(it).orEmpty() } }.orEmpty(),
+            commands = SlashCommands.parse(o.optJSONArray("commands")),
+            listCommands = o.text("listCommands").ifEmpty { null },
         )
     }
 
@@ -90,4 +114,17 @@ object AgentCatalog {
     fun fill(template: List<String>, prompt: String): List<String> =
         if (template.any { "{prompt}" in it }) template.map { if (it == "{prompt}") prompt else it.replace("{prompt}", prompt) }
         else template + prompt
+
+    /** Adds flags to a command template, ahead of the "--" that ends its flags. */
+    fun withFlags(template: List<String>, flags: List<String>): List<String> {
+        val end = template.indexOf("--")
+        return if (end < 0) template + flags else template.take(end) + flags + template.drop(end)
+    }
+
+    /** Points a resume command at one session rather than the folder's latest. */
+    fun inSession(spec: AgentSpec, template: List<String>, session: String?): List<String> =
+        if (session == null || spec.sessionFlag == null) template
+        else template.flatMap { if (it == spec.sessionFlag) named(spec.sessionArgs, session) else listOf(it) }
+
+    fun named(template: List<String>, session: String) = template.map { it.replace("{session}", session) }
 }

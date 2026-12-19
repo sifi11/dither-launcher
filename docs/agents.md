@@ -66,3 +66,28 @@ Checked on 2026-12-17 in the launcher itself (Android 14 x86_64 emulator), with 
 - OpenCode's npm postinstall hard-links its binary. Under proot's `--link2symlink` that link dangled, so the install script now checks the binary runs and copies a real one over if not.
 
 Not checked: signed-in use of the eight agents that need an account.
+
+## Live output and slash commands
+
+Checked on 2026-12-19 with Claude Code 2.1.353, OpenCode 2.6.4 and Codex 0.179.0, from a shell in the launcher's Ubuntu.
+
+`stream` names the parser in `Stream.kt`, and `streamArgs` are added before the `--` of each headless command. If an agent rejects those flags, the task runs again without them.
+
+| Agent | Output | Checked |
+|---|---|---|
+| Claude Code | Words and thinking summaries as they are written, tool calls and results | Real runs; recorded in `app/src/test/resources/streams` |
+| OpenCode | Each thought, tool call and paragraph once complete | Real runs; recorded too |
+| Codex | Each item as it starts and ends | Flags only. Not signed in, so the events follow its documentation |
+| Others | Plain text as printed | Unchanged |
+
+`commands` lists slash commands and how each runs (`run`):
+
+- `agent`: passed to the headless agent. Claude Code answers these itself.
+- `terminal` (the default): opens the conversation in a terminal. `resumePrompt` types the command in; OpenCode then waits for Enter. Agents without it get the command on the clipboard.
+- `side`: runs the `side` command on a fork of the session. Claude Code refuses `/btw` headless, so this stands in for it: no tools, nothing saved. OpenCode's fork stays in its session list.
+- `option`: adds the flags in `options` to later turns. A headless `/model` only lasts until that process exits.
+- `new`, `signin`, `signout`, `hidden`: handled by the launcher.
+
+`listCommands` asks Claude Code for its current commands, with skills and project commands, without calling a model. Follow-ups resume the session by id (`sessionFlag`, `sessionArgs`), so a fork or another task in the folder can't take its place.
+
+The Codex list comes from its binary and documentation, Copilot's and Grok's from their documentation, OpenCode's from its own menu. Pi, Antigravity, Cursor and Muse list only `/login` and `/new`; anything else typed goes to the agent as before.

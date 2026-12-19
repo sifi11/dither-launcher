@@ -2,6 +2,7 @@ package dev.sifi11.ditherlauncher.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,22 +22,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -44,18 +49,26 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import design.dither.components.CircleIconButton
+import design.dither.components.CircleSize
 import design.dither.components.CircleStyle
 import design.dither.components.EmptyState
 import design.dither.components.ListRow
 import design.dither.components.LoadingIndicator
 import design.dither.components.PillButton
 import design.dither.components.ScreenHeader
+import design.dither.components.tappable
 import design.dither.dither.Illustration
 import design.dither.dither.ditherScrollEdges
 import design.dither.theme.Dither
 import design.dither.theme.DitherColors
 import design.dither.theme.DitherType
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
+import dev.sifi11.ditherlauncher.agents.Aside
+import dev.sifi11.ditherlauncher.agents.Part
+import dev.sifi11.ditherlauncher.agents.SlashCommand
+import dev.sifi11.ditherlauncher.agents.SlashCommands
 import dev.sifi11.ditherlauncher.agents.Turn
 
 @Composable
@@ -72,17 +85,38 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
     val colors = Dither.colors
     var reply by rememberSaveable(id) { mutableStateOf("") }
     val list = rememberLazyListState()
-    val count = run.turns.size
-    LaunchedEffect(count, run.live.length / 400) {
-        if (count > 0) list.animateScrollToItem(count + 1)
+    // Follows the agent's words as they arrive, until the reader scrolls up to read something.
+    var following by remember(id) { mutableStateOf(true) }
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(list, dragged) {
+        if (dragged) following = false
+        else snapshotFlow { list.isScrollInProgress }.collect { moving -> if (!moving && !list.canScrollForward) following = true }
     }
+    LaunchedEffect(run.turns.size) { following = true }
+    LaunchedEffect(run.turns.size, run.live, run.running, following) {
+        if (following && !dragged && list.canScrollForward) list.scrollToItem(run.turns.size)
+    }
+    fun send(text: String) {
+        when (app.slashCommand(text, run)) {
+            DitherApp.Slash.Handled -> reply = ""
+            DitherApp.Slash.Refused -> {}
+            DitherApp.Slash.ForAgent -> if (run.running) {
+                UiBus.send(UiEvent.Toast("${spec?.name ?: run.agentId} is still working"))
+            } else {
+                app.runs.reply(run, text.trim())
+                reply = ""
+            }
+        }
+    }
+    // A side question can be asked while the agent works; anything else waits its turn.
+    val aside = SlashCommands.split(reply)?.let { (word, _) -> spec?.commands?.any { it.run == SlashCommand.How.Side && it.named(word) } } == true
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         ScreenHeader(run.title, onBack = { navigator.back() }) {
             if (run.running) {
                 CircleIconButton(Glyphs.Stop, "Stop", { app.runs.stop(run) })
             } else {
-                CircleIconButton(Glyphs.Terminal, "Continue in a terminal", { app.openAgent(run.agentId, cwd = run.dir, resume = true) })
+                CircleIconButton(Glyphs.Terminal, "Continue in a terminal", { app.openAgent(run.agentId, cwd = run.dir, resume = !run.fresh, session = run.session) })
                 CircleIconButton(Icons.Rounded.Delete, "Delete task", {
                     app.runs.delete(run)
                     navigator.back()
@@ -106,7 +140,12 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
         ) {
             itemsIndexed(run.turns, key = { i, t -> "${t.started}-$i" }) { i, turn ->
                 val live = run.running && i == run.turns.lastIndex
-                TurnView(turn, if (live) run.live else turn.output, live, spec?.name ?: run.agentId)
+                TurnView(turn, if (live) run.live else turn.shown(), live, spec?.name ?: run.agentId)
+                if (!live && i == run.turns.lastIndex && !run.running && spec != null && SlashCommands.needsTerminal(turn.prompt, turn.output)) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        PillButton("Open in a terminal", { app.openCommand(spec, turn.prompt, run) }, icon = Glyphs.Terminal, compact = true)
+                    }
+                }
                 // A finished answer that merely talks about logins isn't a sign-in error; failures and short replies are.
                 if (!live && i == run.turns.lastIndex && spec != null && (turn.exit != 0 || turn.output.length < 400) && app.agents.needsSignIn(turn.output)) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -116,6 +155,8 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             }
             item { Spacer(Modifier.height(1.dp)) }
         }
+        run.asides.lastOrNull()?.let { AsideView(it) { app.runs.dismiss(run, it) } }
+        SlashMenu(app, spec, run, reply, onFill = { reply = it }, onRun = { send(it) })
         Row(
             Modifier.navigationBarsPadding().padding(12.dp).widthIn(max = 640.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp)).background(colors.raised).border(1.dp, colors.hairlineStrong, RoundedCornerShape(26.dp))
@@ -123,23 +164,20 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
-                if (reply.isEmpty()) Text(if (run.running) "Working…" else "Reply", style = Dither.type.body, color = colors.textTertiary)
-                BasicTextField(reply, { reply = it }, Modifier.fillMaxWidth(), textStyle = Dither.type.body.copy(color = colors.text), cursorBrush = SolidColor(colors.accent), maxLines = 6)
+                if (reply.isEmpty()) Text(if (run.running) (if (spec?.side != null) "Working… /btw asks on the side" else "Working…") else "Reply, or / for commands", style = Dither.type.body, color = colors.textTertiary)
+                PromptField(reply, { reply = it }, Modifier.fillMaxWidth())
             }
             CircleIconButton(
                 Glyphs.Send, "Send",
-                {
-                    if (!app.slashCommand(reply, run.agentId, run.dir)) app.runs.reply(run, reply.trim())
-                    reply = ""
-                },
-                style = CircleStyle.Filled, enabled = reply.isNotBlank() && !run.running,
+                { send(reply) },
+                style = CircleStyle.Filled, enabled = reply.isNotBlank() && (!run.running || aside),
             )
         }
     }
 }
 
 @Composable
-private fun TurnView(turn: Turn, output: String, live: Boolean, agentName: String) {
+private fun TurnView(turn: Turn, parts: List<Part>, live: Boolean, agentName: String) {
     val colors = Dither.colors
     val type = Dither.type
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -148,14 +186,14 @@ private fun TurnView(turn: Turn, output: String, live: Boolean, agentName: Strin
         }
         Spacer(Modifier.height(10.dp))
         when {
-            output.isNotBlank() -> SelectionContainer { Text(markdown(output, colors, type), style = type.body, color = colors.text) }
+            parts.isNotEmpty() -> Parts(parts, live)
             live -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LoadingIndicator(size = 28.dp)
                 Text("$agentName is working…", style = type.small, color = colors.textSecondary)
             }
             else -> Text("No output.", style = type.small, color = colors.textTertiary)
         }
-        if (live && output.isNotBlank()) {
+        if (live && parts.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             LoadingIndicator(size = 22.dp)
         }
@@ -169,6 +207,94 @@ private fun TurnView(turn: Turn, output: String, live: Boolean, agentName: Strin
                 },
                 style = type.small, color = colors.danger,
             )
+        }
+    }
+}
+
+/** Tasks from before parts were kept have only their text. */
+private fun Turn.shown(): List<Part> = parts.ifEmpty { if (output.isBlank()) emptyList() else listOf(Part(Part.Kind.Text, output)) }
+
+/** What an agent said, thought and did, in order. */
+@Composable
+private fun Parts(parts: List<Part>, live: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        parts.forEachIndexed { i, part ->
+            key(i) {
+                when (part.kind) {
+                    Part.Kind.Text -> {
+                        val colors = Dither.colors
+                        val type = Dither.type
+                        val text = remember(part.text, colors, type) { markdown(part.text, colors, type) }
+                        SelectionContainer { Text(text, style = type.body, color = colors.text) }
+                    }
+                    Part.Kind.Thinking -> ThoughtView(part, live && !part.done)
+                    Part.Kind.Tool -> ToolView(part, live)
+                }
+            }
+        }
+    }
+}
+
+/** A thought: open while the agent is having it, then folded to one line that a tap opens. */
+@Composable
+private fun ThoughtView(part: Part, now: Boolean) {
+    val colors = Dither.colors
+    var opened by rememberSaveable { mutableStateOf(false) }
+    val open = (now || opened) && part.text.isNotBlank()
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .tappable({ opened = !opened }, onClickLabel = if (opened) "Hide thought" else "Show thought").padding(vertical = 4.dp),
+    ) {
+        Text(
+            when {
+                now -> "Thinking…"
+                open -> "Thought"
+                else -> "Thought · " + part.text.lineSequence().first().replace("**", "")
+            },
+            style = Dither.type.small, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (open) Text(part.text.replace("**", ""), Modifier.padding(top = 4.dp), style = Dither.type.small, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun ToolView(part: Part, live: Boolean) {
+    val colors = Dither.colors
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.surface)
+            .tappable({ open = !open }, onClickLabel = if (open) "Hide output" else "Show output").padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(
+            part.text + if (live && !part.done) " …" else "",
+            style = Dither.type.mono, color = if (part.failed) colors.danger else colors.textSecondary,
+            maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (open && part.detail.isNotBlank()) {
+            Text(part.detail, Modifier.padding(top = 6.dp), style = Dither.type.mono, color = colors.textTertiary)
+        }
+    }
+}
+
+/** The answer to a /btw question, over the prompt until it's closed. */
+@Composable
+private fun AsideView(aside: Aside, onClose: () -> Unit) {
+    val colors = Dither.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 640.dp).fillMaxWidth()
+            .clip(shape).background(colors.raised).border(1.dp, colors.hairline, shape).padding(start = 16.dp, top = 6.dp, end = 6.dp, bottom = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("By the way: ${aside.question}", Modifier.weight(1f), style = Dither.type.small, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            CircleIconButton(Icons.Rounded.Close, "Close the side answer", onClose, size = CircleSize.S)
+        }
+        Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()).padding(end = 10.dp)) {
+            when {
+                aside.parts.isNotEmpty() -> Parts(aside.parts, aside.running)
+                aside.running -> LoadingIndicator(size = 22.dp)
+                else -> Text("No answer.", style = Dither.type.small, color = colors.textTertiary)
+            }
         }
     }
 }

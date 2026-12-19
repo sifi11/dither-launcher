@@ -90,7 +90,318 @@
    "setup": null,
    "instructionsFile": "~/.claude/CLAUDE.md",
    "approxDownloadMb": 121,
-   "approxInstalledMb": 328
+   "approxInstalledMb": 328,
+   "stream": "claude",
+   "streamArgs": [
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--thinking-display",
+    "summarized"
+   ],
+   "sessionFlag": "--continue",
+   "sessionArgs": [
+    "--resume",
+    "{session}"
+   ],
+   "side": [
+    "claude",
+    "-p",
+    "--resume",
+    "{session}",
+    "--fork-session",
+    "--no-session-persistence",
+    "--tools",
+    "",
+    "--",
+    "{prompt}"
+   ],
+   "resumePrompt": [
+    "claude",
+    "--continue",
+    "--",
+    "{prompt}"
+   ],
+   "options": {
+    "model": [
+     "--model",
+     "{value}"
+    ],
+    "effort": [
+     "--effort",
+     "{value}"
+    ]
+   },
+   "listCommands": "printf '%s\\n' '{\"type\":\"control_request\",\"request_id\":\"1\",\"request\":{\"subtype\":\"initialize\"}}' | claude -p --input-format stream-json --output-format stream-json --verbose --no-session-persistence\n",
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "logout",
+     "description": "Sign out",
+     "run": "signout"
+    },
+    {
+     "name": "btw",
+     "description": "Ask a side question without adding to the conversation",
+     "argumentHint": "[question]",
+     "run": "side"
+    },
+    {
+     "name": "clear",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "reset",
+      "new"
+     ],
+     "run": "new"
+    },
+    {
+     "name": "model",
+     "description": "Set the model for this task",
+     "argumentHint": "[model]",
+     "run": "option"
+    },
+    {
+     "name": "effort",
+     "description": "medium|high|xhigh|max] | Set the effort level for this task",
+     "argumentHint": "[low",
+     "run": "option"
+    },
+    {
+     "name": "compact",
+     "description": "Free up context by summarizing the conversation so far",
+     "argumentHint": "[instructions]",
+     "run": "agent"
+    },
+    {
+     "name": "context",
+     "description": "Show current context usage",
+     "run": "agent"
+    },
+    {
+     "name": "usage",
+     "description": "Show session cost and plan usage",
+     "aliases": [
+      "cost",
+      "stats"
+     ],
+     "run": "agent"
+    },
+    {
+     "name": "init",
+     "description": "Initialize project with a CLAUDE.md guide",
+     "run": "agent"
+    },
+    {
+     "name": "add-dir",
+     "description": "Add a working directory for file access",
+     "argumentHint": "<path>"
+    },
+    {
+     "name": "branch",
+     "description": "Create a branch of the conversation at this point",
+     "argumentHint": "[name]"
+    },
+    {
+     "name": "chrome",
+     "description": "Configure Claude in Chrome settings"
+    },
+    {
+     "name": "color",
+     "description": "Set the prompt bar color for this session",
+     "argumentHint": "[color]"
+    },
+    {
+     "name": "copy",
+     "description": "Copy the last response",
+     "argumentHint": "[N]"
+    },
+    {
+     "name": "diff",
+     "description": "Review the changes in your working tree"
+    },
+    {
+     "name": "export",
+     "description": "Export the conversation as plain text",
+     "argumentHint": "[filename]"
+    },
+    {
+     "name": "fast",
+     "description": "off] | Toggle fast mode",
+     "argumentHint": "[on"
+    },
+    {
+     "name": "feedback",
+     "description": "Send feedback about Claude Code",
+     "argumentHint": "[report]"
+    },
+    {
+     "name": "focus",
+     "description": "Toggle the focus view"
+    },
+    {
+     "name": "help",
+     "description": "Show help and available commands"
+    },
+    {
+     "name": "hooks",
+     "description": "View hook configurations"
+    },
+    {
+     "name": "ide",
+     "description": "Manage IDE integrations and show status"
+    },
+    {
+     "name": "install-github-app",
+     "description": "Install the Claude GitHub App for a repository"
+    },
+    {
+     "name": "keybindings",
+     "description": "Open your keyboard shortcuts file"
+    },
+    {
+     "name": "loop",
+     "description": "Run a prompt repeatedly while the session stays open",
+     "argumentHint": "[interval] [prompt]"
+    },
+    {
+     "name": "mcp",
+     "description": "Manage MCP servers and sign in to them"
+    },
+    {
+     "name": "memory",
+     "description": "Edit CLAUDE.md files and auto memory"
+    },
+    {
+     "name": "mobile",
+     "description": "Show a QR code for the Claude mobile app"
+    },
+    {
+     "name": "output-style",
+     "description": "List output styles or switch to one",
+     "argumentHint": "[style]"
+    },
+    {
+     "name": "permissions",
+     "description": "Manage tool permission rules",
+     "aliases": [
+      "allowed-tools"
+     ]
+    },
+    {
+     "name": "plan",
+     "description": "Have Claude write a plan before it starts",
+     "argumentHint": "[description]"
+    },
+    {
+     "name": "plugin",
+     "description": "Manage Claude Code plugins",
+     "argumentHint": "[subcommand]"
+    },
+    {
+     "name": "privacy-settings",
+     "description": "View and update your privacy settings"
+    },
+    {
+     "name": "remote-control",
+     "description": "Make this session available from claude.ai"
+    },
+    {
+     "name": "resume",
+     "description": "Resume another conversation",
+     "argumentHint": "[session]"
+    },
+    {
+     "name": "rewind",
+     "description": "Rewind the conversation or code to an earlier point"
+    },
+    {
+     "name": "sandbox",
+     "description": "Toggle sandbox mode"
+    },
+    {
+     "name": "skills",
+     "description": "List available skills"
+    },
+    {
+     "name": "status",
+     "description": "Show version, model, account and connectivity"
+    },
+    {
+     "name": "statusline",
+     "description": "Configure the status line"
+    },
+    {
+     "name": "tasks",
+     "description": "View and manage background work"
+    },
+    {
+     "name": "theme",
+     "description": "Change the color theme"
+    },
+    {
+     "name": "tui",
+     "description": "fullscreen] | Set the terminal renderer",
+     "argumentHint": "[classic"
+    },
+    {
+     "name": "upgrade",
+     "description": "Switch to a higher plan"
+    },
+    {
+     "name": "voice",
+     "description": "tap|off] | Toggle voice dictation",
+     "argumentHint": "[hold"
+    },
+    {
+     "name": "agents",
+     "description": "Removed",
+     "run": "hidden"
+    },
+    {
+     "name": "exit",
+     "description": "Exit",
+     "aliases": [
+      "quit"
+     ],
+     "run": "hidden"
+    },
+    {
+     "name": "extra-usage",
+     "description": "Renamed",
+     "run": "hidden"
+    },
+    {
+     "name": "heapdump",
+     "description": "Debugging",
+     "run": "hidden"
+    },
+    {
+     "name": "reload-plugins",
+     "description": "For a running session",
+     "run": "hidden"
+    },
+    {
+     "name": "reload-skills",
+     "description": "For a running session",
+     "run": "hidden"
+    },
+    {
+     "name": "terminal-setup",
+     "description": "For desktop terminals",
+     "run": "hidden"
+    },
+    {
+     "name": "workflow-launch-exec",
+     "description": "Internal",
+     "run": "hidden"
+    }
+   ]
   },
   {
    "id": "pi",
@@ -165,7 +476,22 @@
    "setup": null,
    "instructionsFile": "~/.pi/agent/AGENTS.md",
    "approxDownloadMb": 33,
-   "approxInstalledMb": 166
+   "approxInstalledMb": 166,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "new",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    }
+   ]
   },
   {
    "id": "codex",
@@ -273,7 +599,182 @@
    "setup": "set -euo pipefail\nexport PATH=\"$HOME/.local/bin:$PATH\"\nmkdir -p \"$HOME/.local/bin\"\ncfg=\"$HOME/.codex/config.toml\"\nmkdir -p \"$HOME/.codex\"\n# Codex's own sandbox needs user namespaces, which proot does not have. Turn only the sandbox off, keep approvals.\nif ! grep -qE '^[[:space:]]*sandbox_mode[[:space:]]*=' \"$cfg\" 2>/dev/null; then\n  tmp=\"$cfg.tmp.$$\"\n  { printf 'sandbox_mode = \"danger-full-access\"\\n'\n    grep -qE '^[[:space:]]*approval_policy[[:space:]]*=' \"$cfg\" 2>/dev/null || printf 'approval_policy = \"on-request\"\\n'\n    printf '\\n'\n    [ -f \"$cfg\" ] && cat \"$cfg\"; true; } > \"$tmp\"\n  mv \"$tmp\" \"$cfg\"\n  echo \"==> Wrote sandbox_mode/approval_policy to $cfg\"\nelse\n  echo \"==> $cfg already sets sandbox_mode, left alone\"\nfi\n",
    "instructionsFile": "~/.codex/AGENTS.md",
    "approxDownloadMb": 158,
-   "approxInstalledMb": 408
+   "approxInstalledMb": 408,
+   "stream": "codex",
+   "streamArgs": [
+    "--json"
+   ],
+   "sessionFlag": "--last",
+   "sessionArgs": [
+    "{session}"
+   ],
+   "options": {
+    "model": [
+     "--model",
+     "{value}"
+    ]
+   },
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "logout",
+     "description": "Sign out",
+     "run": "signout"
+    },
+    {
+     "name": "new",
+     "description": "Start a new chat in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    },
+    {
+     "name": "model",
+     "description": "Choose what model to use",
+     "argumentHint": "[model]",
+     "run": "option"
+    },
+    {
+     "name": "agents",
+     "description": "Open the agent command center"
+    },
+    {
+     "name": "side",
+     "description": "Start a side conversation",
+     "aliases": [
+      "btw"
+     ]
+    },
+    {
+     "name": "apps",
+     "description": "Manage apps"
+    },
+    {
+     "name": "compact",
+     "description": "Summarize the conversation to prevent hitting the context limit"
+    },
+    {
+     "name": "config",
+     "description": "Configure Codex preferences"
+    },
+    {
+     "name": "diff",
+     "description": "Show git diff, including untracked files"
+    },
+    {
+     "name": "experimental",
+     "description": "Toggle experimental features"
+    },
+    {
+     "name": "export",
+     "description": "Export the conversation as Markdown"
+    },
+    {
+     "name": "fast",
+     "description": "Toggle a faster service tier"
+    },
+    {
+     "name": "feedback",
+     "description": "Send logs to maintainers"
+    },
+    {
+     "name": "fork",
+     "description": "Fork the current chat"
+    },
+    {
+     "name": "goal",
+     "description": "Set or view the goal for a long-running task"
+    },
+    {
+     "name": "hooks",
+     "description": "View and manage lifecycle hooks"
+    },
+    {
+     "name": "import",
+     "description": "Import setup and recent chats from Claude Code"
+    },
+    {
+     "name": "init",
+     "description": "Create an AGENTS.md file with instructions for Codex"
+    },
+    {
+     "name": "mcp",
+     "description": "List MCP tools"
+    },
+    {
+     "name": "memories",
+     "description": "Configure memory use and generation"
+    },
+    {
+     "name": "permissions",
+     "description": "Choose what Codex is allowed to do"
+    },
+    {
+     "name": "plan",
+     "description": "Switch to Plan mode"
+    },
+    {
+     "name": "plugins",
+     "description": "Browse plugins"
+    },
+    {
+     "name": "presets",
+     "description": "Run or save reusable prompts and slash commands"
+    },
+    {
+     "name": "ps",
+     "description": "List background terminals"
+    },
+    {
+     "name": "recap",
+     "description": "Summarize the current conversation now"
+    },
+    {
+     "name": "rename",
+     "description": "Rename the current thread"
+    },
+    {
+     "name": "resume",
+     "description": "Resume a saved chat"
+    },
+    {
+     "name": "review",
+     "description": "Review my current changes and find issues"
+    },
+    {
+     "name": "skills",
+     "description": "Use skills to improve how Codex performs specific tasks"
+    },
+    {
+     "name": "status",
+     "description": "Show session configuration and token usage"
+    },
+    {
+     "name": "statusline",
+     "description": "Configure which items appear in the status line"
+    },
+    {
+     "name": "stop",
+     "description": "Stop all background terminals"
+    },
+    {
+     "name": "theme",
+     "description": "Choose a syntax highlighting theme"
+    },
+    {
+     "name": "usage",
+     "description": "View account usage"
+    },
+    {
+     "name": "worktree",
+     "description": "Start or continue a conversation in a new worktree"
+    }
+   ]
   },
   {
    "id": "antigravity",
@@ -338,7 +839,22 @@
    "setup": null,
    "instructionsFile": "~/.gemini/GEMINI.md",
    "approxDownloadMb": 114,
-   "approxInstalledMb": 329
+   "approxInstalledMb": 329,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "new",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    }
+   ]
   },
   {
    "id": "opencode",
@@ -417,7 +933,180 @@
    "setup": null,
    "instructionsFile": "~/.config/opencode/AGENTS.md",
    "approxDownloadMb": 247,
-   "approxInstalledMb": 498
+   "approxInstalledMb": 498,
+   "stream": "opencode",
+   "streamArgs": [
+    "--format",
+    "json",
+    "--thinking"
+   ],
+   "sessionFlag": "--continue",
+   "sessionArgs": [
+    "--session",
+    "{session}"
+   ],
+   "side": [
+    "opencode",
+    "run",
+    "--session",
+    "{session}",
+    "--fork",
+    "--",
+    "{prompt}"
+   ],
+   "resumePrompt": [
+    "opencode",
+    "--continue",
+    "--prompt={prompt}"
+   ],
+   "options": {
+    "models": [
+     "--model",
+     "{value}"
+    ]
+   },
+   "commands": [
+    {
+     "name": "login",
+     "description": "Connect a provider",
+     "aliases": [
+      "connect"
+     ],
+     "run": "signin"
+    },
+    {
+     "name": "btw",
+     "description": "Answer from the session's context without adding to it",
+     "argumentHint": "[question]",
+     "run": "side"
+    },
+    {
+     "name": "new",
+     "description": "New session in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    },
+    {
+     "name": "models",
+     "description": "Switch model",
+     "aliases": [
+      "model"
+     ],
+     "argumentHint": "[provider/model]",
+     "run": "option"
+    },
+    {
+     "name": "agents",
+     "description": "Switch agent"
+    },
+    {
+     "name": "automation",
+     "description": "Create or manage automations"
+    },
+    {
+     "name": "cd",
+     "description": "Change working directory"
+    },
+    {
+     "name": "debug",
+     "description": "View debug info"
+    },
+    {
+     "name": "diff",
+     "description": "Open diff viewer"
+    },
+    {
+     "name": "editor",
+     "description": "Open editor"
+    },
+    {
+     "name": "goal",
+     "description": "Keep working until an objective is met"
+    },
+    {
+     "name": "help",
+     "description": "Help"
+    },
+    {
+     "name": "highlights",
+     "description": "Show release highlights"
+    },
+    {
+     "name": "init",
+     "description": "Guided AGENTS.md setup"
+    },
+    {
+     "name": "mcps",
+     "description": "MCP servers"
+    },
+    {
+     "name": "open",
+     "description": "Open session or project"
+    },
+    {
+     "name": "pair",
+     "description": "Pair device"
+    },
+    {
+     "name": "plugins",
+     "description": "Plugins"
+    },
+    {
+     "name": "reload",
+     "description": "Reload configuration"
+    },
+    {
+     "name": "restart",
+     "description": "Restart service"
+    },
+    {
+     "name": "review",
+     "description": "branch|pr] | Review changes, defaults to uncommitted",
+     "argumentHint": "[commit"
+    },
+    {
+     "name": "sessions",
+     "description": "Switch session"
+    },
+    {
+     "name": "settings",
+     "description": "Open settings"
+    },
+    {
+     "name": "skills",
+     "description": "Skills"
+    },
+    {
+     "name": "stats",
+     "description": "Usage statistics"
+    },
+    {
+     "name": "status",
+     "description": "View status"
+    },
+    {
+     "name": "themes",
+     "description": "Switch theme"
+    },
+    {
+     "name": "update",
+     "description": "Update OpenCode"
+    },
+    {
+     "name": "usage",
+     "description": "View usage"
+    },
+    {
+     "name": "variants",
+     "description": "Switch model variant"
+    },
+    {
+     "name": "worktrees",
+     "description": "Manage workspaces"
+    }
+   ]
   },
   {
    "id": "copilot",
@@ -496,7 +1185,269 @@
    "setup": null,
    "instructionsFile": "~/.copilot/copilot-instructions.md",
    "approxDownloadMb": 169,
-   "approxInstalledMb": 228
+   "approxInstalledMb": 228,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "logout",
+     "description": "Sign out",
+     "run": "signout"
+    },
+    {
+     "name": "add-dir",
+     "description": "Allow file access to a directory",
+     "argumentHint": "[path]"
+    },
+    {
+     "name": "agent",
+     "description": "Browse and select from available agents"
+    },
+    {
+     "name": "ask",
+     "description": "Ask a quick side question without adding to the conversation",
+     "aliases": [
+      "btw"
+     ],
+     "argumentHint": "[question]"
+    },
+    {
+     "name": "autopilot",
+     "description": "Start or refocus autopilot mode",
+     "aliases": [
+      "goal"
+     ],
+     "argumentHint": "[objective]"
+    },
+    {
+     "name": "changelog",
+     "description": "Display the CLI changelog",
+     "aliases": [
+      "release-notes"
+     ]
+    },
+    {
+     "name": "clear",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "new",
+      "reset"
+     ],
+     "run": "new"
+    },
+    {
+     "name": "compact",
+     "description": "Summarize the conversation to reduce context use",
+     "argumentHint": "[focus]"
+    },
+    {
+     "name": "context",
+     "description": "Show context window token usage"
+    },
+    {
+     "name": "copy",
+     "description": "Copy the last response"
+    },
+    {
+     "name": "cwd",
+     "description": "Change or show the working directory",
+     "aliases": [
+      "cd"
+     ],
+     "argumentHint": "[path]"
+    },
+    {
+     "name": "delegate",
+     "description": "Delegate changes to an AI-generated pull request",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "diff",
+     "description": "Review changes in the current directory"
+    },
+    {
+     "name": "env",
+     "description": "Show loaded instructions, MCP servers, skills and more"
+    },
+    {
+     "name": "feedback",
+     "description": "Provide feedback about the CLI",
+     "aliases": [
+      "bug"
+     ]
+    },
+    {
+     "name": "fleet",
+     "description": "Run parts of a task in parallel subagents",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "fork",
+     "description": "Fork the current session",
+     "aliases": [
+      "branch"
+     ],
+     "argumentHint": "[name]"
+    },
+    {
+     "name": "help",
+     "description": "Show help for interactive commands"
+    },
+    {
+     "name": "ide",
+     "description": "Connect to an IDE workspace"
+    },
+    {
+     "name": "init",
+     "description": "Initialize Copilot custom instructions",
+     "argumentHint": "[instructions]"
+    },
+    {
+     "name": "instructions",
+     "description": "View and toggle custom instruction files"
+    },
+    {
+     "name": "lsp",
+     "description": "Manage the language server configuration"
+    },
+    {
+     "name": "mcp",
+     "description": "Manage the MCP server configuration"
+    },
+    {
+     "name": "model",
+     "description": "Select the AI model",
+     "aliases": [
+      "models"
+     ],
+     "argumentHint": "[model]"
+    },
+    {
+     "name": "permissions",
+     "description": "Switch between permission modes"
+    },
+    {
+     "name": "plan",
+     "description": "Create an implementation plan before coding",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "plugin",
+     "description": "Open the plugins dashboard"
+    },
+    {
+     "name": "pr",
+     "description": "Manage pull requests for the current branch"
+    },
+    {
+     "name": "rename",
+     "description": "Rename the current session",
+     "argumentHint": "[name]"
+    },
+    {
+     "name": "research",
+     "description": "Run a deep research investigation",
+     "argumentHint": "[topic]"
+    },
+    {
+     "name": "resume",
+     "description": "Switch to a different session",
+     "aliases": [
+      "continue"
+     ]
+    },
+    {
+     "name": "review",
+     "description": "Run the code review agent",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "search",
+     "description": "Search the conversation",
+     "aliases": [
+      "find"
+     ],
+     "argumentHint": "[query]"
+    },
+    {
+     "name": "security-review",
+     "description": "Review local changes for security problems",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "session",
+     "description": "Show and manage sessions",
+     "aliases": [
+      "sessions"
+     ]
+    },
+    {
+     "name": "settings",
+     "description": "Open the configuration dashboard",
+     "aliases": [
+      "config"
+     ]
+    },
+    {
+     "name": "share",
+     "description": "Share the current session",
+     "aliases": [
+      "export"
+     ]
+    },
+    {
+     "name": "skills",
+     "description": "Manage skills"
+    },
+    {
+     "name": "subagents",
+     "description": "Configure subagent models",
+     "aliases": [
+      "agents"
+     ]
+    },
+    {
+     "name": "tasks",
+     "description": "View and manage subagents and shell commands"
+    },
+    {
+     "name": "theme",
+     "description": "View or set the color mode"
+    },
+    {
+     "name": "undo",
+     "description": "Roll the session back to an earlier turn",
+     "aliases": [
+      "rewind"
+     ]
+    },
+    {
+     "name": "update",
+     "description": "Update the CLI",
+     "aliases": [
+      "upgrade"
+     ]
+    },
+    {
+     "name": "usage",
+     "description": "Display session usage"
+    },
+    {
+     "name": "user",
+     "description": "Manage signed-in accounts"
+    },
+    {
+     "name": "version",
+     "description": "Display version information"
+    },
+    {
+     "name": "workflows",
+     "description": "Observe workflow runs"
+    }
+   ]
   },
   {
    "id": "cursor",
@@ -600,7 +1551,22 @@
    "setup": null,
    "instructionsFile": null,
    "approxDownloadMb": 162,
-   "approxInstalledMb": 483
+   "approxInstalledMb": 483,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "new",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    }
+   ]
   },
   {
    "id": "muse",
@@ -667,7 +1633,22 @@
    "setup": null,
    "instructionsFile": "~/.config/muse/AGENTS.md",
    "approxDownloadMb": 428,
-   "approxInstalledMb": 427
+   "approxInstalledMb": 427,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "new",
+     "description": "Start a new conversation in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    }
+   ]
   },
   {
    "id": "grok",
@@ -755,7 +1736,234 @@
    "setup": null,
    "instructionsFile": "~/.grok/AGENTS.md",
    "approxDownloadMb": 56,
-   "approxInstalledMb": 177
+   "approxInstalledMb": 177,
+   "commands": [
+    {
+     "name": "login",
+     "description": "Sign in",
+     "run": "signin"
+    },
+    {
+     "name": "logout",
+     "description": "Sign out",
+     "run": "signout"
+    },
+    {
+     "name": "always-approve",
+     "description": "Toggle always-approve mode"
+    },
+    {
+     "name": "btw",
+     "description": "Ask a side question without interrupting",
+     "argumentHint": "[question]"
+    },
+    {
+     "name": "compact",
+     "description": "Compact conversation history",
+     "argumentHint": "[context]"
+    },
+    {
+     "name": "context",
+     "description": "View context usage"
+    },
+    {
+     "name": "copy",
+     "description": "Copy the last response",
+     "argumentHint": "[N]"
+    },
+    {
+     "name": "dashboard",
+     "description": "Open the Agent Dashboard"
+    },
+    {
+     "name": "deep-research",
+     "description": "Run a background research workflow",
+     "argumentHint": "[query]"
+    },
+    {
+     "name": "effort",
+     "description": "Set reasoning effort for the current model"
+    },
+    {
+     "name": "export",
+     "description": "Export the conversation"
+    },
+    {
+     "name": "feedback",
+     "description": "Send feedback about the current session",
+     "argumentHint": "[text]"
+    },
+    {
+     "name": "find",
+     "description": "Search the conversation"
+    },
+    {
+     "name": "fork",
+     "description": "Branch the current session into a peer agent"
+    },
+    {
+     "name": "goal",
+     "description": "Work toward an objective until it is verified complete",
+     "argumentHint": "[objective]"
+    },
+    {
+     "name": "help",
+     "description": "Browse commands and keyboard shortcuts"
+    },
+    {
+     "name": "hooks",
+     "description": "Manage hooks"
+    },
+    {
+     "name": "imagine",
+     "description": "Generate an image from a text description",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "imagine-video",
+     "description": "Generate a video from a text description",
+     "argumentHint": "[prompt]"
+    },
+    {
+     "name": "import-claude",
+     "description": "Import Claude settings"
+    },
+    {
+     "name": "loop",
+     "description": "Run a prompt on a recurring interval",
+     "argumentHint": "[interval] [prompt]"
+    },
+    {
+     "name": "marketplace",
+     "description": "Browse the marketplace"
+    },
+    {
+     "name": "mcps",
+     "description": "Manage MCP servers",
+     "aliases": [
+      "connectors"
+     ]
+    },
+    {
+     "name": "memory",
+     "description": "Browse, view and manage your memories",
+     "aliases": [
+      "mem"
+     ]
+    },
+    {
+     "name": "model",
+     "description": "Switch the active model",
+     "aliases": [
+      "m"
+     ],
+     "argumentHint": "[name]"
+    },
+    {
+     "name": "new",
+     "description": "Start a new session in this folder",
+     "aliases": [
+      "clear"
+     ],
+     "run": "new"
+    },
+    {
+     "name": "personas",
+     "description": "Manage personas"
+    },
+    {
+     "name": "plan",
+     "description": "Enter plan mode",
+     "argumentHint": "[description]"
+    },
+    {
+     "name": "plugins",
+     "description": "Manage plugins"
+    },
+    {
+     "name": "privacy",
+     "description": "Show or toggle privacy and data retention"
+    },
+    {
+     "name": "release-notes",
+     "description": "View release notes",
+     "aliases": [
+      "changelog"
+     ]
+    },
+    {
+     "name": "remember",
+     "description": "Save a memory note",
+     "argumentHint": "[note]"
+    },
+    {
+     "name": "rename",
+     "description": "Rename the current session",
+     "aliases": [
+      "title"
+     ],
+     "argumentHint": "[title]"
+    },
+    {
+     "name": "resume",
+     "description": "Resume a previous session"
+    },
+    {
+     "name": "rewind",
+     "description": "Rewind to a previous turn"
+    },
+    {
+     "name": "session-info",
+     "description": "Show session info"
+    },
+    {
+     "name": "sessions",
+     "description": "Switch, rename, or close active sessions"
+    },
+    {
+     "name": "settings",
+     "description": "Open settings",
+     "aliases": [
+      "config"
+     ]
+    },
+    {
+     "name": "share",
+     "description": "Share the current session via URL"
+    },
+    {
+     "name": "skills",
+     "description": "Manage skills"
+    },
+    {
+     "name": "tasks",
+     "description": "List background tasks, subagents and scheduled tasks"
+    },
+    {
+     "name": "theme",
+     "description": "Switch the color theme",
+     "aliases": [
+      "t"
+     ],
+     "argumentHint": "[name]"
+    },
+    {
+     "name": "transcript",
+     "description": "View the full transcript"
+    },
+    {
+     "name": "usage",
+     "description": "View credit usage or manage billing"
+    },
+    {
+     "name": "view-plan",
+     "description": "View the current plan"
+    },
+    {
+     "name": "workflows",
+     "description": "Browse workflows"
+    }
+   ]
   }
  ]
 }
