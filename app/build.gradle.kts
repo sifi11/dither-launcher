@@ -12,7 +12,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = (System.getenv("DITHER_VERSION_CODE") ?: "1").toInt()
-        versionName = "0.2.0"
+        versionName = "0.3.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     // Release signing comes from the environment (CI secrets or a local keystore). Without it a
