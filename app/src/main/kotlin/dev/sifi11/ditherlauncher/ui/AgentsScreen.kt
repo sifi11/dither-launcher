@@ -180,6 +180,10 @@ private fun AgentSheet(app: DitherApp, spec: AgentSpec, onDismiss: () -> Unit) {
                 PillButton("Remove", { app.agents.uninstall(spec.id) }, style = PillStyle.Danger, compact = true)
             }
         }
+        if (status is AgentStatus.Installed && spec.usage != null) {
+            SectionHeader("Usage")
+            UsageDetail(app, spec)
+        }
         if (spec.login.hint.isNotBlank()) {
             SectionHeader("Signing in")
             Text(spec.login.hint, Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary)

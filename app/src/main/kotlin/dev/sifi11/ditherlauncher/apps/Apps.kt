@@ -88,6 +88,12 @@ class Apps(private val context: Context, private val linux: Linux, private val s
         }
     }
 
+    /** Android and Linux apps in one list by name, without the hidden ones. */
+    fun byName(hidden: Set<String>): List<AppEntry> {
+        val collator = Collator.getInstance()
+        return (android + linuxApps).filter { it.key !in hidden }.sortedWith { a, b -> collator.compare(a.label, b.label) }
+    }
+
     fun find(key: String): AppEntry? = android.firstOrNull { it.key == key } ?: linuxApps.firstOrNull { it.key == key }
 
     /** Best match for a name or package, for `dither open` and the composer. */

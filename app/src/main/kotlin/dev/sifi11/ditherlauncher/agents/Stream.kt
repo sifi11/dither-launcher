@@ -36,6 +36,14 @@ abstract class AgentStream {
     var session: String? = null
         protected set
 
+    /** What this turn cost in US dollars at list price, from agents that say. */
+    var cost: Double? = null
+        protected set
+
+    /** True once the agent has said it's using an API key rather than a plan. */
+    var payAsYouGo = false
+        protected set
+
     abstract fun feed(chunk: String)
     open fun finish() {}
     abstract fun parts(): List<Part>
@@ -177,6 +185,7 @@ class ClaudeStream : JsonStream() {
         if (e.text("parent_tool_use_id").isNotEmpty()) return
         e.text("session_id").ifEmpty { null }?.let { session = it }
         when (e.text("type")) {
+            "system" -> if (e.text("subtype") == "init") payAsYouGo = e.text("apiKeySource").let { it.isNotEmpty() && it != "none" }
             "stream_event" -> partial(e.getJSONObject("event"))
             "assistant" -> {
                 val message = e.getJSONObject("message")
@@ -192,6 +201,10 @@ class ClaudeStream : JsonStream() {
             }
             "result" -> {
                 result = e.text("result")
+                // total_cost_usd counts the whole conversation again after every reply; this is the turn alone.
+                e.optJSONObject("model_usage_since_last_result")?.let { models ->
+                    cost = (cost ?: 0.0) + models.keys().asSequence().sumOf { models.optJSONObject(it)?.optDouble("costUSD", 0.0) ?: 0.0 }
+                }
                 if (e.optBoolean("is_error")) failure = result?.ifBlank { null } ?: e.optJSONArray("errors")?.join("\n") ?: e.text("subtype")
             }
         }

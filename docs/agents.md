@@ -91,3 +91,19 @@ Checked on 2026-12-19 with Claude Code 2.1.353, OpenCode 2.6.4 and Codex 0.179.0
 `listCommands` asks Claude Code for its current commands, with skills and project commands, without calling a model. Follow-ups resume the session by id (`sessionFlag`, `sessionArgs`), so a fork or another task in the folder can't take its place.
 
 The Codex list comes from its binary and documentation, Copilot's and Grok's from their documentation, OpenCode's from its own menu. Pi, Antigravity, Cursor and Muse list only `/login` and `/new`; anything else typed goes to the agent as before.
+
+## Usage
+
+Checked on 2026-12-19 with Claude Code 2.1.353, Codex 0.179.0 and OpenCode 2.6.4, from a shell in the launcher's Ubuntu.
+
+`usage.script` asks the agent what its account has used, without calling a model, and `usage.format` names the reader in `Usage.kt`. `billingUrl` is where to see the real bill for an API key.
+
+| Agent | On a plan | On an API key | Checked |
+|---|---|---|---|
+| Claude Code | `/usage`: session and weekly limits | Added up by the launcher from each finished task's cost | Real runs on a plan. With an API key, only `/usage` using a fake key |
+| Codex | `account/rateLimits/read` on `codex app-server` | Codex doesn't say, so only the link to the bill is shown | Not signed in: the answers follow its generated JSON schema |
+| OpenCode | No limits reported | `opencode stats`: today and this month | Real runs, on the free model |
+
+- Claude Code's `total_cost_usd` covers the whole conversation again on every resumed turn. `model_usage_since_last_result` is the turn alone, so that is what gets added up.
+- Those costs are list-price estimates. Turns that are stopped, and Claude Code sessions in a terminal, aren't counted.
+- Pi, Antigravity, Copilot, Cursor, Muse and Grok have no `usage` yet.

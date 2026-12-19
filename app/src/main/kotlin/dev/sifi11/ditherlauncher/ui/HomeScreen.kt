@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
@@ -96,11 +98,12 @@ private val suggestions = listOf(
 )
 
 @Composable
-fun HomeScreen(app: DitherApp, navigator: Navigator) {
+fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
     val colors = Dither.colors
     val linuxState by app.linux.state.collectAsState()
     var prompt by rememberSaveable { mutableStateOf("") }
     var picker by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val appearance = rememberAppearance()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -134,7 +137,12 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
         navigator.push(Route.Task(run.id))
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val dockArea = with(LocalDensity.current) { 220.dp.toPx() }
+    var height by remember { mutableIntStateOf(0) }
+    // A swipe up opens the drawer, except where it would scroll tasks and cards that don't fit, or while typing.
+    val pull = Modifier.onSizeChanged { height = it.height }
+        .pullsUp(drawer) { at -> prompt.isBlank() && !imeVisible && (!list.canScrollForward || at.y > height - dockArea) }
+    Box(Modifier.fillMaxSize().then(pull)) {
         Box(Modifier.fillMaxWidth().height(340.dp)) {
             DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = true)
         }
@@ -143,7 +151,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
             list,
             contentPadding = PaddingValues(bottom = 220.dp),
         ) {
-            item(key = "header") { Header(app, navigator) }
+            item(key = "header") { Header(app, navigator) { usage = true } }
             if (linuxState != LinuxState.Ready) item(key = "linux") { LinuxCard(app, linuxState) }
             val active = app.runs.active
             if (active.isNotEmpty()) {
@@ -191,10 +199,11 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
     }
 
     if (picker) AgentPicker(app, navigator, prompt) { picker = false }
+    if (usage) UsageSheet(app) { usage = false }
 }
 
 @Composable
-private fun Header(app: DitherApp, navigator: Navigator) {
+private fun Header(app: DitherApp, navigator: Navigator, onUsage: () -> Unit) {
     val colors = Dither.colors
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -233,6 +242,7 @@ private fun Header(app: DitherApp, navigator: Navigator) {
             style = Dither.type.small,
             color = colors.textSecondary,
         )
+        if (app.settings.showUsage) UsageLine(app, onUsage)
     }
 }
 

@@ -18,10 +18,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
@@ -55,7 +58,12 @@ class Navigator {
     val stack = mutableStateListOf<Route>(Route.Home)
     val current get() = stack.last()
 
+    /** Counts trips to a tab, so pressing Home while already there can still put the drawer away. */
+    var visits by mutableIntStateOf(0)
+        private set
+
     fun tab(route: Route) {
+        visits++
         stack.clear()
         stack.add(route)
     }
@@ -105,6 +113,8 @@ fun Root(app: DitherApp, navigator: Navigator) {
 
         val setup = !settings.onboarded || linuxState is LinuxState.Failed && !app.linux.paths.root.isDirectory
         val route = navigator.current
+        val drawer = rememberDrawerState()
+        LaunchedEffect(route, navigator.visits) { drawer.close() }
         val showNav = !setup && route in tabs && route != Route.Terminal
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
@@ -112,10 +122,13 @@ fun Root(app: DitherApp, navigator: Navigator) {
             Modifier.fillMaxSize().background(Dither.colors.bg),
             foreground = { blocked ->
                 // Sheets and dialogs cover the nav rather than sit under it.
-                val nav = showNav && !imeVisible && !blocked
+                val nav = showNav && !imeVisible && !blocked && drawer.progress < 1f
                 Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (nav) 12.dp else 0.dp)) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
-                    if (nav) {
+                    if (nav) Box(
+                        // Fades as the drawer comes up, and is itself a place to pull it up from.
+                        Modifier.graphicsLayer { alpha = 1f - drawer.progress }.then(if (route == Route.Home) Modifier.pullsUp(drawer) else Modifier),
+                    ) {
                         FloatingNav(
                             listOf(
                                 NavDestination("Home", Glyphs.Home),
@@ -142,8 +155,8 @@ fun Root(app: DitherApp, navigator: Navigator) {
             ) { shown ->
                 Box(Modifier.fillMaxSize()) {
                     when (shown) {
-                        Route.Home -> HomeScreen(app, navigator)
-                        Route.Apps -> AppsScreen(app, navigator)
+                        Route.Home -> HomeScreen(app, navigator, drawer)
+                        Route.Apps -> AppsScreen(app, drawer)
                         Route.Agents -> AgentsScreen(app, navigator)
                         Route.Terminal -> TerminalScreen(app, navigator)
                         Route.Display -> DisplayScreen(app, navigator)
@@ -153,6 +166,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
                     }
                 }
             }
+            AppDrawer(app, navigator, drawer)
         }
     }
 }

@@ -1,0 +1,200 @@
+package dev.sifi11.ditherlauncher.agents
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateMapOf
+import dev.sifi11.ditherlauncher.linux.GuestUser
+import dev.sifi11.ditherlauncher.linux.Linux
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** How to ask an agent what its account has used: a script, and which reader in [UsageReport] knows its output. */
+class UsageSpec(val format: String, val script: String, val billingUrl: String?)
+
+/** One limit of a plan, such as "Week", and how much of it is gone. */
+data class UsageLimit(val label: String, val percent: Int, val resetsAt: Long? = null)
+
+/** What an agent's account has used. A plan has [limits]; an API key has only what was spent. */
+data class UsageReport(
+    val billing: Billing,
+    val plan: String? = null,
+    val limits: List<UsageLimit> = emptyList(),
+    /** US dollars, from agents that keep count themselves. */
+    val spentToday: Double? = null,
+    val spentMonth: Double? = null,
+) {
+    enum class Billing { Plan, PayAsYouGo }
+
+    companion object {
+        const val SEPARATOR = "---"
+
+        /** Reads what a usage script printed, or null if it says nothing about usage (not signed in, offline, too old). */
+        fun parse(format: String, output: String): UsageReport? = when (format) {
+            "claude" -> claude(events(output))
+            "codex" -> codex(events(output))
+            "opencode" -> openCode(output)
+            else -> null
+        }
+
+        private fun events(output: String) = output.lineSequence().filter { it.trimStart().startsWith("{") }
+            .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }.toList()
+
+        /** `claude -p --output-format stream-json /usage`, which answers without calling a model. */
+        private fun claude(events: List<JSONObject>): UsageReport? {
+            val key = events.firstOrNull { it.optString("subtype") == "init" }?.optString("apiKeySource").orEmpty()
+            if (key.isNotEmpty() && key != "none") return UsageReport(Billing.PayAsYouGo)
+            val limits = events.firstNotNullOfOrNull { it.optJSONObject("usage_report")?.optJSONObject("rate_limits") } ?: return null
+            val windows = limits.optJSONArray("limits").objects().filter { it.has("percent") && !it.isNull("percent") }.map { l ->
+                val label = when (l.optString("group")) {
+                    "session" -> "Session"
+                    "weekly" -> "Week"
+                    else -> l.optString("kind").replace('_', ' ').replaceFirstChar { it.uppercase() }
+                }
+                val scope = scopeName(l.opt("scope"))
+                UsageLimit(if (scope == null) label else "$label, $scope", l.optInt("percent"), time(l.optString("resets_at")))
+            }
+            val extra = limits.optJSONObject("extra_usage")?.takeIf { it.optBoolean("is_enabled") && !it.isNull("utilization") }
+                ?.let { UsageLimit("Extra usage", it.optDouble("utilization", 0.0).toInt()) }
+            return (windows + listOfNotNull(extra)).takeIf { it.isNotEmpty() }?.let { UsageReport(Billing.Plan, limits = it) }
+        }
+
+        /** The model a limit is for. */
+        private fun scopeName(scope: Any?): String? = when (scope) {
+            is String -> scope.ifEmpty { null }
+            is JSONObject -> listOf("display_name", "name", "model").firstNotNullOfOrNull { k -> if (scope.isNull(k)) null else scopeName(scope.opt(k)) }
+            else -> null
+        }
+
+        /** `codex app-server`: the answers to account/read (id 2) and account/rateLimits/read (id 3). */
+        private fun codex(events: List<JSONObject>): UsageReport? {
+            fun answer(id: Int) = events.firstOrNull { it.optInt("id") == id }?.optJSONObject("result")
+            val account = answer(2)?.optJSONObject("account") ?: return null
+            if (account.optString("type") != "chatgpt") return UsageReport(Billing.PayAsYouGo)
+            val limits = answer(3)?.optJSONObject("rateLimits") ?: return null
+            val windows = listOf("primary", "secondary").mapNotNull { limits.optJSONObject(it) }.map { w ->
+                UsageLimit(window(w.optLong("windowDurationMins")), w.optInt("usedPercent"), seconds(w, "resetsAt"))
+            }
+            val cap = limits.optJSONObject("individualLimit")?.takeIf { it.optString("limit") != "unlimited" }?.let {
+                UsageLimit("Spending limit", 100 - it.optInt("remainingPercent"), seconds(it, "resetsAt"))
+            }
+            val plan = account.optString("planType").takeIf { it.isNotEmpty() && it != "unknown" }?.replace('_', ' ')?.replaceFirstChar { it.uppercase() }
+            return UsageReport(Billing.Plan, plan, windows + listOfNotNull(cap))
+        }
+
+        private fun window(minutes: Long) = when {
+            minutes == 7L * 24 * 60 -> "Week"
+            minutes <= 0 -> "Limit"
+            minutes % (24 * 60) == 0L -> "${minutes / (24 * 60)} days"
+            minutes % 60 == 0L -> "${minutes / 60} hours"
+            else -> "$minutes min"
+        }
+
+        /** `opencode stats --cost --json` for today, then for the month. It counts every session, terminals included. */
+        private fun openCode(output: String): UsageReport? {
+            val costs = output.split("\n$SEPARATOR\n").map { part ->
+                val start = part.indexOf('{')
+                if (start < 0) null else runCatching { JSONObject(part.substring(start)).getDouble("cost") }.getOrNull()
+            }
+            if (costs.size != 2 || costs.any { it == null }) return null
+            return UsageReport(Billing.PayAsYouGo, spentToday = costs[0], spentMonth = costs[1])
+        }
+
+        private fun time(iso: String): Long? = runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()
+        private fun seconds(o: JSONObject, key: String): Long? = if (o.isNull(key)) null else Instant.ofEpochSecond(o.getLong(key)).toEpochMilli()
+        private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+    }
+}
+
+/** Dollars spent per agent per day, for agents that only say what each turn cost. */
+class SpendLedger(saved: String = "") {
+    private val days = HashMap<String, MutableMap<String, Double>>()
+
+    init {
+        runCatching {
+            val json = JSONObject(saved)
+            json.keys().forEach { agent ->
+                val o = json.getJSONObject(agent)
+                days[agent] = o.keys().asSequence().associateWith { o.getDouble(it) }.toMutableMap()
+            }
+        }
+    }
+
+    fun add(agent: String, dollars: Double, day: LocalDate) {
+        val mine = days.getOrPut(agent) { HashMap() }
+        mine[day.toString()] = (mine[day.toString()] ?: 0.0) + dollars
+        // Only today and this month are ever shown.
+        mine.keys.removeAll { it < day.minusDays(62).toString() }
+    }
+
+    fun today(agent: String, day: LocalDate): Double = days[agent]?.get(day.toString()) ?: 0.0
+    fun month(agent: String, day: LocalDate): Double = days[agent].orEmpty().filterKeys { it.startsWith(day.toString().take(7)) }.values.sum()
+
+    override fun toString(): String = JSONObject(days.mapValues { JSONObject(it.value as Map<*, *>) } as Map<*, *>).toString()
+}
+
+/** Asks agents what their accounts have used, and adds up what tasks cost on an API key. */
+class Usage(context: Context, private val linux: Linux, private val agents: Agents, private val scope: CoroutineScope) {
+    private val file = File(context.filesDir, "spend.json")
+    private val ledger = SpendLedger(runCatching { file.readText() }.getOrDefault(""))
+    private val asked = HashMap<String, Long>()
+
+    /** The last report from each agent, with the launcher's own count filled in where the agent has none. */
+    val reports = mutableStateMapOf<String, UsageReport>()
+    /** Agents being asked right now. */
+    val loading = mutableStateMapOf<String, Boolean>()
+
+    /** Asks again unless the last answer is younger than [maxAge]. Each ask starts the agent, so it isn't free on a phone. */
+    fun refresh(spec: AgentSpec, maxAge: Long = 15 * 60_000L) {
+        val how = spec.usage ?: return
+        val now = System.currentTimeMillis()
+        if (!linux.ready || !agents.installed(spec.id) || loading[spec.id] == true || now - (asked[spec.id] ?: 0) < maxAge) return
+        asked[spec.id] = now
+        loading[spec.id] = true
+        scope.launch {
+            try {
+                val cwd = "${GuestUser.Dither.home}/work"
+                linux.paths.host(cwd).mkdirs()
+                val result = withTimeout(90_000) {
+                    linux.guest.run(
+                        listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", how.script), cwd = cwd,
+                        env = spec.env + mapOf("CI" to "1", "NO_COLOR" to "1"),
+                    )
+                }
+                val report = UsageReport.parse(how.format, result.output)
+                if (report == null) reports.remove(spec.id) else reports[spec.id] = counted(spec.id, report)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                android.util.Log.w("DitherUsage", "${spec.name} took too long to say what it has used")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("DitherUsage", "Couldn't ask ${spec.name} what it has used", e)
+            } finally {
+                loading.remove(spec.id)
+            }
+        }
+    }
+
+    /** Counts what a finished task cost if it was paid for by the token, then asks the agent where it stands. */
+    fun finished(spec: AgentSpec, stream: AgentStream) {
+        val cost = stream.cost
+        if (stream.payAsYouGo && cost != null && cost > 0) {
+            ledger.add(spec.id, cost, LocalDate.now())
+            runCatching { file.writeText(ledger.toString()) }
+            reports[spec.id]?.let { reports[spec.id] = counted(spec.id, it) }
+        }
+        refresh(spec, maxAge = 60_000)
+    }
+
+    private fun counted(id: String, report: UsageReport): UsageReport {
+        // Only Claude Code prices its turns; saying $0 for an agent that doesn't would be wrong.
+        if (report.billing != UsageReport.Billing.PayAsYouGo || agents.spec(id)?.usage?.format != "claude") return report
+        val day = LocalDate.now()
+        return report.copy(spentToday = ledger.today(id, day), spentMonth = ledger.month(id, day))
+    }
+}
