@@ -141,61 +141,67 @@ private fun AgentSheet(app: DitherApp, spec: AgentSpec, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val status = app.agents.status[spec.id] ?: AgentStatus.NotInstalled
     DitherSheet(onDismiss) { close ->
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AgentMark(spec, size = 52.dp, active = status is AgentStatus.Installed)
-            Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                Text(spec.name, style = Dither.type.headline, color = colors.text)
-                Text(
-                    listOfNotNull(spec.vendor, (status as? AgentStatus.Installed)?.version, if (spec.downloadMb > 0 && status !is AgentStatus.Installed) "about ${spec.downloadMb} MB" else null).joinToString(" · "),
-                    style = Dither.type.small, color = colors.textSecondary,
-                )
-            }
-        }
-        Text(spec.summary, Modifier.padding(horizontal = 20.dp), style = Dither.type.body, color = colors.textSecondary)
-        val log = when (status) {
-            is AgentStatus.Working -> status.log
-            is AgentStatus.Failed -> status.log
-            else -> null
-        }
-        if (!log.isNullOrBlank()) LogBox(log, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when (status) {
-                is AgentStatus.Installed -> {
-                    PillButton("Open", { close { app.openAgent(spec.id) } }, icon = Glyphs.Terminal)
-                    PillButton("Sign in", { close { app.signIn(spec.id) } }, style = PillStyle.Secondary, icon = Glyphs.Key)
-                    if (app.settings.defaultAgent != spec.id) PillButton("Make default", { app.settings.defaultAgent = spec.id }, style = PillStyle.Secondary)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AgentMark(spec, size = 52.dp, active = status is AgentStatus.Installed)
+                Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                    Text(spec.name, style = Dither.type.headline, color = colors.text)
+                    Text(
+                        listOfNotNull(spec.vendor, (status as? AgentStatus.Installed)?.version, if (spec.downloadMb > 0 && status !is AgentStatus.Installed) "about ${spec.downloadMb} MB" else null).joinToString(" · "),
+                        style = Dither.type.small, color = colors.textSecondary,
+                    )
                 }
-                is AgentStatus.Working -> PillButton("Cancel", { app.agents.cancel(spec.id) }, style = PillStyle.Secondary)
-                else -> PillButton(if (status is AgentStatus.Failed) "Try again" else "Install", { app.agents.install(spec.id) }, icon = Glyphs.Download, enabled = app.linux.ready)
             }
-        }
-        if (status is AgentStatus.Installed) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("Update", { app.agents.update(spec.id) }, style = PillStyle.Ghost, compact = true)
-                PillButton("Remove", { app.agents.uninstall(spec.id) }, style = PillStyle.Danger, compact = true)
+            Text(spec.summary, Modifier.padding(horizontal = 20.dp), style = Dither.type.body, color = colors.textSecondary)
+            val log = when (status) {
+                is AgentStatus.Working -> status.log
+                is AgentStatus.Failed -> status.log
+                else -> null
             }
-        }
-        if (spec.login.hint.isNotBlank()) {
-            SectionHeader("Signing in")
-            Text(spec.login.hint, Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary)
-            if (spec.login.env.isNotEmpty()) {
-                Text(
-                    "Or put ${spec.login.env.joinToString(" or ")} in Settings > Keys.",
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = Dither.type.small, color = colors.textTertiary,
-                )
+            if (!log.isNullOrBlank()) LogBox(log, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (status) {
+                    is AgentStatus.Installed -> {
+                        PillButton("Open", { close { app.openAgent(spec.id) } }, icon = Glyphs.Terminal)
+                        PillButton("Sign in", { close { app.signIn(spec.id) } }, style = PillStyle.Secondary, icon = Glyphs.Key)
+                        if (app.settings.defaultAgent != spec.id) PillButton("Make default", { app.settings.defaultAgent = spec.id }, style = PillStyle.Secondary)
+                    }
+                    is AgentStatus.Working -> PillButton("Cancel", { app.agents.cancel(spec.id) }, style = PillStyle.Secondary)
+                    else -> PillButton(if (status is AgentStatus.Failed) "Try again" else "Install", { app.agents.install(spec.id) }, icon = Glyphs.Download, enabled = app.linux.ready)
+                }
             }
+            if (status is AgentStatus.Installed) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Update", { app.agents.update(spec.id) }, style = PillStyle.Ghost, compact = true)
+                    PillButton("Remove", { app.agents.uninstall(spec.id) }, style = PillStyle.Danger, compact = true)
+                }
+            }
+            if (status is AgentStatus.Installed && spec.usage != null) {
+                SectionHeader("Usage")
+                UsageDetail(app, spec)
+            }
+            if (spec.login.hint.isNotBlank()) {
+                SectionHeader("Signing in")
+                Text(spec.login.hint, Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary)
+                if (spec.login.env.isNotEmpty()) {
+                    Text(
+                        "Or put ${spec.login.env.joinToString(" or ")} in Settings > Keys.",
+                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = Dither.type.small, color = colors.textTertiary,
+                    )
+                }
+            }
+            if (spec.homepage.isNotBlank()) {
+                ListRow("Website", supporting = spec.homepage, onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spec.homepage))) }
+                })
+            }
+            Spacer(Modifier.height(16.dp))
         }
-        if (spec.homepage.isNotBlank()) {
-            ListRow("Website", supporting = spec.homepage, onClick = {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spec.homepage))) }
-            })
-        }
-        Spacer(Modifier.height(16.dp))
     }
 }
 

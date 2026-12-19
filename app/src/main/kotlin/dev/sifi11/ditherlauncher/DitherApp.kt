@@ -17,6 +17,7 @@ import dev.sifi11.ditherlauncher.agents.Run
 import dev.sifi11.ditherlauncher.agents.Runs
 import dev.sifi11.ditherlauncher.agents.SlashCommand
 import dev.sifi11.ditherlauncher.agents.SlashCommands
+import dev.sifi11.ditherlauncher.agents.Usage
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.Apps
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
@@ -45,6 +46,7 @@ class DitherApp : Application() {
     lateinit var settings: Settings private set
     lateinit var linux: Linux private set
     lateinit var agents: Agents private set
+    lateinit var usage: Usage private set
     lateinit var runs: Runs private set
     lateinit var apps: Apps private set
     lateinit var cards: Cards private set
@@ -67,7 +69,8 @@ class DitherApp : Application() {
         settings = Settings(this)
         linux = Linux(this, scope)
         agents = Agents(this, linux, scope)
-        runs = Runs(this, linux, agents, settings, scope)
+        usage = Usage(this, linux, agents, scope)
+        runs = Runs(this, linux, agents, settings, usage, scope)
         apps = Apps(this, linux, scope)
         cards = Cards(this)
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
@@ -87,6 +90,7 @@ class DitherApp : Application() {
             linux.state.collect { state ->
                 if (state == LinuxState.Ready) {
                     agents.refresh()
+                    refreshUsage()
                     store.refresh()
                     apps.reloadLinux()
                     installPendingAgents()
@@ -100,6 +104,7 @@ class DitherApp : Application() {
                 // Anything that started while the launcher was in the background is kept alive from now on.
                 LinuxService.update(this@DitherApp)
                 agents.refresh()
+                refreshUsage()
                 apps.reloadLinux()
                 if (settings.checkUpdates) updater.check(force = false)
             }
@@ -162,6 +167,11 @@ class DitherApp : Application() {
                 UiBus.send(UiEvent.ShowTerminal(tab.id))
             }
         }
+    }
+
+    /** Brings the home screen's usage line up to date, now and then. */
+    fun refreshUsage() {
+        if (settings.showUsage) currentAgent?.let { usage.refresh(it) }
     }
 
     /** The agent that gets a prompt typed on the home screen. */

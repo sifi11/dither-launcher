@@ -401,7 +401,12 @@
      "description": "Internal",
      "run": "hidden"
     }
-   ]
+   ],
+   "usage": {
+    "format": "claude",
+    "script": "claude -p --output-format stream-json --verbose --no-session-persistence --strict-mcp-config -- /usage </dev/null\n",
+    "billingUrl": "https://platform.claude.com/usage"
+   }
   },
   {
    "id": "pi",
@@ -774,7 +779,12 @@
      "name": "worktree",
      "description": "Start or continue a conversation in a new worktree"
     }
-   ]
+   ],
+   "usage": {
+    "format": "codex",
+    "script": "coproc S { exec codex app-server 2>/dev/null; }\npid=$S_PID out=${S[0]} in=${S[1]}\nprintf '%s\\n' '{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"dither-launcher\",\"title\":\"Dither Launcher\",\"version\":\"1\"}}}' '{\"method\":\"initialized\"}' '{\"id\":2,\"method\":\"account/read\",\"params\":{}}' '{\"id\":3,\"method\":\"account/rateLimits/read\"}' >&\"$in\"\nleft=2\nwhile (( left )) && IFS= read -r -t 30 line <&\"$out\"; do\n  printf '%s\\n' \"$line\"\n  [[ $line =~ \\\"id\\\":[23][,}] ]] && (( left-- ))\ndone\nkill \"$pid\" 2>/dev/null\nexit 0\n",
+    "billingUrl": "https://platform.openai.com/usage"
+   }
   },
   {
    "id": "antigravity",
@@ -1106,7 +1116,11 @@
      "name": "worktrees",
      "description": "Manage workspaces"
     }
-   ]
+   ],
+   "usage": {
+    "format": "opencode",
+    "script": "opencode stats --cost --json --days 0 </dev/null\necho\necho ---\n# --days counts today, so the day of the month reaches back to the 1st.\nopencode stats --cost --json --days \"$(date +%-d)\" </dev/null\n"
+   }
   },
   {
    "id": "copilot",

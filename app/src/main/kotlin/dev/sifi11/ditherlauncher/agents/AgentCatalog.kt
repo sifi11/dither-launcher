@@ -48,6 +48,8 @@ class AgentSpec(
     val commands: List<SlashCommand> = emptyList(),
     /** A shell script that prints the commands the agent has right now, skills and all. */
     val listCommands: String? = null,
+    /** How to ask what the account has used; null when the agent has no way to say. */
+    val usage: UsageSpec? = null,
 )
 
 object AgentCatalog {
@@ -99,6 +101,7 @@ object AgentCatalog {
             options = o.optJSONObject("options")?.let { e -> e.keys().asSequence().associateWith { e.strings(it).orEmpty() } }.orEmpty(),
             commands = SlashCommands.parse(o.optJSONArray("commands")),
             listCommands = o.text("listCommands").ifEmpty { null },
+            usage = o.optJSONObject("usage")?.let { UsageSpec(it.getString("format"), it.getString("script"), it.text("billingUrl").ifEmpty { null }) },
         )
     }
 

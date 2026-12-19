@@ -105,6 +105,7 @@ class Runs(
     private val linux: Linux,
     private val agents: Agents,
     private val settings: Settings,
+    private val usage: Usage,
     private val scope: CoroutineScope,
 ) {
     private val dir = File(context.filesDir, "runs").apply { mkdirs() }
@@ -178,6 +179,7 @@ class Runs(
                 withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                     aside.parts = stream.parts() + listOfNotNull(error?.let { Part(Part.Kind.Text, it) })
                     aside.running = false
+                    usage.finished(spec, stream)
                     Keepalive.release(reason)
                 }
             }
@@ -261,6 +263,7 @@ class Runs(
                     save(run)
                     run.waiters.forEach { it.complete(done) }
                     run.waiters.clear()
+                    usage.finished(spec, stream)
                     Keepalive.release(reason)
                     if (exit != 130) Notifier.taskFinished(context, run, spec, done)
                 }
