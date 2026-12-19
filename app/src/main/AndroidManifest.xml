@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- In-app updates: the launcher installs new releases of itself, after the user agrees. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- A launcher lists every app the user can open. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -51,6 +54,22 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Each Linux app window is its own task with its own card in Recents. -->
+        <activity
+            android:name=".LinuxWindowActivity"
+            android:autoRemoveFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
+            android:documentLaunchMode="intoExisting"
+            android:exported="false"
+            android:label="@string/linux_app"
+            android:persistableMode="persistNever"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

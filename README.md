@@ -30,7 +30,8 @@ No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.gi
 | **Agents** | Claude Code, Pi, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor CLI, Muse Code and Grok CLI, each one tap to install, update, sign in or remove. Pick a default, or tap the agent mark in the prompt bar to choose another. |
 | **Tasks** | Every prompt becomes a task with its own folder in `~/tasks/`. Answers stream in, follow-up replies continue the same session, and a notification tells you when work finishes while you are elsewhere. |
 | **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with two rows of extra keys (Esc, Tab, Ctrl, Alt, arrows that repeat while held, Home/End, PgUp/PgDn), Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. |
-| **Linux display** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) run on an X11 display drawn right in the launcher: touch or trackpad mode, on-screen keyboard, a window switcher, and resolution that follows your screen. |
+| **Linux apps** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) open like Android apps: each window gets its own task with the app's name and icon and its own card in Recents. Back leaves it open, swiping it away closes it, and it fills whatever space it's given. Touch or trackpad mode and an on-screen keyboard. Prefer one shared desktop? *Settings → Linux apps in their own windows* turns that off. |
+| **Updates** | The launcher checks GitHub Releases, then downloads, verifies and installs a new version from *Settings → Updates*. *Update Linux packages* runs `sudo apt full-upgrade` as you in a terminal. |
 | **One drawer** | Android and Linux apps together, searchable from the home screen. A small Linux app store installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
 | **Dither** | Six palettes × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
 
@@ -70,7 +71,7 @@ dither notify "Done" "Built the site"  an Android notification
 dither card weather --title "12°" --body "Rain at 4" --button Radar --url https://…
 dither open firefox                   any Android or Linux app
 dither url http://localhost:8000      a link on the phone (also xdg-open, $BROWSER)
-dither gui gimp photo.png             a GUI app on the Linux display
+dither gui gimp photo.png             a Linux GUI app, in its own window
 dither term htop                      a terminal tab
 dither copy < notes.txt               the phone's clipboard
 dither share report.pdf               Android's share sheet
@@ -88,7 +89,8 @@ app/        the launcher (Kotlin, Jetpack Compose, Dither)
   linux/      Ubuntu rootfs: download, verify, unpack, provision; proot launch
   agents/     the agent catalogue, installs, and headless task runs
   bridge/     the `dither` socket server (HTTP over a Unix socket)
-  display/    Xvnc session + framebuffer view with touch and IME input
+  display/    Xvnc session, framebuffer view with touch and IME input, and a task per Linux window
+  update/     in-app updates from GitHub Releases
   terminal/   terminal tabs on the Termux emulator
   assets/guest/ scripts and config copied into Ubuntu
 terminal/   terminal emulator and view, from Termux (Apache-2.0)
@@ -98,6 +100,8 @@ tools/      fetch-proot.sh: the pinned Termux proot binaries in jniLibs
 
 - **PRoot** is shipped as `libproot.so` in the native library directory, the one place Android 10+ lets an app execute its own files. Guest programs are loaded by proot itself, so they need no exec permission.
 - **The display** is TigerVNC's `Xvnc` with openbox, listening only on a Unix socket in the app's private storage, so nothing on the network can reach it. The launcher's RFB client draws it into a view and sends touch, mouse, scroll and keys.
+- **Linux app windows**: `windows.sh` watches the display's window list (`_NET_CLIENT_LIST`) and reports each window's class, type and parent. Every new top-level window becomes a `LinuxWindowActivity` started as its own document task, and dialogs stay in their parent's task. The task that comes forward raises its window and resizes the display to fit itself. Apps still run as the `dither` user, as everything else does: nothing runs as root unless you ask with `sudo`.
+- **Updates** come from this repository's latest release. The APK is checked to be newer and signed with the same key as the installed app before Android's package installer gets it. Debug builds can't update from releases.
 - **Tasks** call each agent's non-interactive mode (`claude -p`, `codex exec`, `opencode run`, …) through a small runner, and resume the agent's own session for follow-ups.
 - A **foreground service** holds Ubuntu while something runs in it, because Android freezes cached apps.
 

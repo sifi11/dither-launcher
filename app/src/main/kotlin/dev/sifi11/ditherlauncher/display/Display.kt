@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 sealed interface DisplayState {
     data object Stopped : DisplayState
@@ -30,7 +29,21 @@ sealed interface DisplayState {
     data class Failed(val message: String) : DisplayState
 }
 
-class LinuxWindow(val id: String, val title: String)
+/**
+ * A window on the Linux display. [kind] is normal, dialog, splash or other; [parent] is the window
+ * a dialog belongs to, if it says.
+ */
+data class LinuxWindow(
+    val id: String,
+    val title: String,
+    val pid: Int = 0,
+    val wmClass: String = "",
+    val kind: String = "normal",
+    val parent: String? = null,
+) {
+    /** A window that is an app of its own, rather than a dialog over one or a splash screen. */
+    val topLevel get() = kind == "normal" || kind == "dialog" && parent == null
+}
 
 /**
  * The Linux display: an Xvnc server in Ubuntu with openbox, and our RFB connection to it over a
@@ -47,7 +60,13 @@ class Display(private val context: Context, private val linux: Linux, private va
     private var server: Process? = null
     private var socket: LocalSocket? = null
     private val socketFile get() = File(linux.paths.run, "vnc.sock")
-    private val pending = ArrayList<Pair<List<String>, String>>()
+    private val pending = ArrayList<Launch>()
+    private var watcher: Process? = null
+    private val _windows = MutableStateFlow<List<LinuxWindow>>(emptyList())
+    /** The windows open on the display, kept current while it runs. */
+    val windowList: StateFlow<List<LinuxWindow>> = _windows.asStateFlow()
+
+    private class Launch(val argv: List<String>, val cwd: String, val onExit: ((Int) -> Unit)?)
 
     /** The size to start at, in Linux pixels; the view asks for its own once it's laid out. */
     var startWidth = 720
@@ -86,9 +105,10 @@ class Display(private val context: Context, private val linux: Linux, private va
                     if (server === process) scope.launch { stopped(null) }
                 }
                 connect()
+                watch()
                 _state.value = DisplayState.Running
                 val queued = synchronized(pending) { pending.toList().also { pending.clear() } }
-                queued.forEach { (argv, cwd) -> spawn(argv, cwd) }
+                queued.forEach { spawn(it) }
             } catch (e: Exception) {
                 Log.w("DitherDisplay", "Display failed", e)
                 stopped(e.message ?: "The display stopped.")
@@ -121,7 +141,43 @@ class Display(private val context: Context, private val linux: Linux, private va
         client.start()
     }
 
+    /**
+     * Follows the display's windows through windows.sh, whose stdin also takes focus and close
+     * requests: much quicker than starting wmctrl under proot for each.
+     */
+    private fun watch() {
+        val process = linux.guest.start(listOf("/usr/local/lib/dither/windows.sh"), GuestUser.Dither, input = true)
+        watcher = process
+        thread(name = "x-windows", isDaemon = true) {
+            val batch = ArrayList<LinuxWindow>()
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    when (line) {
+                        "::windows::" -> batch.clear()
+                        "::end::" -> _windows.value = batch.toList()
+                        else -> parseWindow(line)?.let(batch::add)
+                    }
+                }
+            }
+            if (watcher === process) _windows.value = emptyList()
+        }
+    }
+
+    private fun request(command: String, id: String) {
+        val process = watcher
+        scope.launch(Dispatchers.IO) {
+            val sent = process != null && runCatching {
+                process.outputStream.write("$command $id\n".toByteArray())
+                process.outputStream.flush()
+            }.isSuccess
+            if (!sent) linux.guest.run(listOf("wmctrl", "-i", if (command == "close") "-c" else "-a", id))
+        }
+    }
+
     private fun stopped(error: String?) {
+        watcher?.destroyForcibly()
+        watcher = null
+        _windows.value = emptyList()
         client = null
         runCatching { socket?.close() }
         socket = null
@@ -138,41 +194,63 @@ class Display(private val context: Context, private val linux: Linux, private va
         stopped(null)
     }
 
-    /** Runs a GUI program on the display, starting the display first if it isn't running. */
-    fun launch(argv: List<String>, cwd: String = GuestUser.Dither.home) {
-        UiBus.send(UiEvent.ShowDisplay)
+    /**
+     * Runs a GUI program on the display, starting the display first if it isn't running. With
+     * [show] the launcher switches to the shared display; [onExit] gets the program's exit code.
+     */
+    fun launch(argv: List<String>, cwd: String = GuestUser.Dither.home, show: Boolean = true, onExit: ((Int) -> Unit)? = null) {
+        if (show) UiBus.send(UiEvent.ShowDisplay)
+        val launch = Launch(argv, cwd, onExit)
         if (_state.value == DisplayState.Running) {
-            spawn(argv, cwd)
+            spawn(launch)
         } else {
-            synchronized(pending) { pending += argv to cwd }
+            synchronized(pending) { pending += launch }
             start()
         }
     }
 
-    fun launch(app: AppEntry.Linux) = launch(listOf("/bin/bash", "-lc", "exec " + DesktopEntries.command(app.exec)))
+    fun launch(app: AppEntry.Linux) = launch(command(app))
 
-    private fun spawn(argv: List<String>, cwd: String) {
+    private fun spawn(launch: Launch) {
         scope.launch(Dispatchers.IO) {
-            val process = linux.guest.start(listOf("/usr/local/lib/dither/gui.sh") + argv, GuestUser.Dither, cwd)
+            val process = linux.guest.start(listOf("/usr/local/lib/dither/gui.sh") + launch.argv, GuestUser.Dither, launch.cwd)
             thread(name = "gui-app", isDaemon = true) {
                 runCatching { val b = ByteArray(4096); while (process.inputStream.read(b) >= 0) Unit }
-                process.waitFor()
+                val code = process.waitFor()
+                launch.onExit?.let { scope.launch { it(code) } }
             }
         }
     }
 
-    suspend fun windows(): List<LinuxWindow> = withContext(Dispatchers.IO) {
-        if (_state.value != DisplayState.Running) return@withContext emptyList()
-        val result = linux.guest.run(listOf("wmctrl", "-l"))
-        result.output.lines().mapNotNull { line ->
-            val parts = line.trim().split(Regex("\\s+"), limit = 4)
-            if (parts.size < 3) null else LinuxWindow(parts[0], parts.getOrElse(3) { "" }.ifBlank { "Untitled" })
-        }
-    }
+    fun windows(): List<LinuxWindow> = if (_state.value == DisplayState.Running) _windows.value else emptyList()
 
-    fun focus(window: LinuxWindow) = scope.launch(Dispatchers.IO) { linux.guest.run(listOf("wmctrl", "-i", "-a", window.id)) }
+    fun focus(window: LinuxWindow) = focus(window.id)
+    fun focus(id: String) = request("focus", id)
 
-    fun close(window: LinuxWindow) = scope.launch(Dispatchers.IO) { linux.guest.run(listOf("wmctrl", "-i", "-c", window.id)) }
+    /** Asks the window to close, as its own close button would; the app may ask to save first. */
+    fun close(window: LinuxWindow) = close(window.id)
+    fun close(id: String) = request("close", id)
 
     var desktopColor = "#0B0E12"
+
+    /** A file in Ubuntu, as the launcher sees it. */
+    fun linuxFile(guestPath: String): File = linux.paths.host(guestPath)
+
+    companion object {
+        fun command(app: AppEntry.Linux) = listOf("/bin/bash", "-lc", "exec " + DesktopEntries.command(app.exec))
+
+        /** One line of windows.sh: id, pid, class, kind, parent and title, tab-separated. */
+        fun parseWindow(line: String): LinuxWindow? {
+            val parts = line.split('\t', limit = 6)
+            if (parts.size < 6 || !parts[0].startsWith("0x")) return null
+            return LinuxWindow(
+                id = parts[0],
+                title = parts[5].ifBlank { "Untitled" },
+                pid = parts[1].toIntOrNull() ?: 0,
+                wmClass = parts[2].takeIf { it != "N/A" }.orEmpty(),
+                kind = parts[3],
+                parent = parts[4].takeIf { it.startsWith("0x") },
+            )
+        }
+    }
 }

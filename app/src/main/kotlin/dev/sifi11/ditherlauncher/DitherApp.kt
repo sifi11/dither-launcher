@@ -18,6 +18,7 @@ import dev.sifi11.ditherlauncher.apps.LaunchTarget
 import dev.sifi11.ditherlauncher.bridge.Bridge
 import dev.sifi11.ditherlauncher.bridge.Commands
 import dev.sifi11.ditherlauncher.data.Settings
+import dev.sifi11.ditherlauncher.display.AppWindows
 import dev.sifi11.ditherlauncher.display.Display
 import dev.sifi11.ditherlauncher.home.Card
 import dev.sifi11.ditherlauncher.home.Cards
@@ -25,6 +26,7 @@ import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.terminal.Terminals
+import dev.sifi11.ditherlauncher.update.Updater
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,8 @@ class DitherApp : Application() {
     lateinit var store: dev.sifi11.ditherlauncher.apps.LinuxStore private set
     lateinit var terminals: Terminals private set
     lateinit var display: Display private set
+    lateinit var appWindows: AppWindows private set
+    lateinit var updater: Updater private set
     private lateinit var bridge: Bridge
 
     /** True while any of the launcher's screens is visible. */
@@ -63,6 +67,9 @@ class DitherApp : Application() {
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
         terminals = Terminals(this, linux)
         display = Display(this, linux, scope)
+        appWindows = AppWindows(this, display, apps, settings, scope)
+        updater = Updater(this, settings, scope)
+        if (settings.checkUpdates) updater.check(force = false)
 
         val commands = Commands(this)
         bridge = Bridge(File(linux.paths.run, "bridge.sock")) { args, cwd -> commands.handle(args, cwd) }
@@ -88,6 +95,7 @@ class DitherApp : Application() {
                 LinuxService.update(this@DitherApp)
                 agents.refresh()
                 apps.reloadLinux()
+                if (settings.checkUpdates) updater.check(force = false)
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -125,8 +133,16 @@ class DitherApp : Application() {
             is AppEntry.Linux -> if (entry.terminal) {
                 val tab = terminals.open(listOf("/bin/bash", "-lc", DesktopEntries.command(entry.exec)), label = entry.label)
                 UiBus.send(UiEvent.ShowTerminal(tab.id))
-            } else display.launch(entry)
+            } else openGui(Display.command(entry), label = entry.label, entry = entry)
         }
+    }
+
+    /**
+     * Runs a Linux GUI program: in an Android task of its own, like any other app, or on the shared
+     * Linux display when Settings turns app windows off. Either way it runs as the dither user.
+     */
+    fun openGui(argv: List<String>, cwd: String = GuestUser.Dither.home, label: String, entry: AppEntry.Linux? = null) {
+        if (settings.linuxAppWindows) appWindows.launch(argv, cwd, label, entry) else display.launch(argv, cwd)
     }
 
     /** Opens what a Linux package installed: its app, or its command in a terminal or on the display. */
@@ -134,7 +150,7 @@ class DitherApp : Application() {
         when (target) {
             is LaunchTarget.App -> openApp(target.entry)
             is LaunchTarget.Command -> if (target.gui) {
-                display.launch(listOf("/bin/bash", "-lc", "exec ${target.command}"))
+                openGui(listOf("/bin/bash", "-lc", "exec ${target.command}"), label = target.label)
             } else {
                 val tab = terminals.open(listOf("/bin/bash", "-lc", target.command), label = target.label)
                 UiBus.send(UiEvent.ShowTerminal(tab.id))

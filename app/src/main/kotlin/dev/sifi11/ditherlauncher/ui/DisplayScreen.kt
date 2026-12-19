@@ -117,8 +117,9 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
     }
 }
 
+/** The keys a phone keyboard lacks, for the Linux display and Linux app windows. */
 @Composable
-private fun DisplayKeys(view: FramebufferView?, @Suppress("UNUSED_PARAMETER") sticky: Int) {
+internal fun DisplayKeys(view: FramebufferView?, @Suppress("UNUSED_PARAMETER") sticky: Int, modifier: Modifier = Modifier.fillMaxWidth()) {
     val colors = Dither.colors
     val keys = listOf(
         "ESC" to FramebufferView.ESCAPE, "TAB" to FramebufferView.TAB, "CTRL" to -1, "ALT" to -2,
@@ -126,7 +127,7 @@ private fun DisplayKeys(view: FramebufferView?, @Suppress("UNUSED_PARAMETER") st
         "DEL" to FramebufferView.DELETE, "HOME" to FramebufferView.HOME, "END" to FramebufferView.END,
     )
     Row(
-        Modifier.fillMaxWidth().background(colors.surface).horizontalScroll(rememberScrollState()).padding(4.dp),
+        modifier.background(colors.surface).horizontalScroll(rememberScrollState()).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         keys.forEach { (label, keysym) ->

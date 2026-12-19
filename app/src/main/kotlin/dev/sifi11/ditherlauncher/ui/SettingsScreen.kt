@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,7 +55,10 @@ import design.dither.theme.ThemeMode
 import design.dither.theme.label
 import dev.sifi11.ditherlauncher.BuildConfig
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
+import dev.sifi11.ditherlauncher.update.UpdateState
 import kotlinx.coroutines.launch
 
 private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGHT, "Soft" to ThemeMode.SOFT, "White" to ThemeMode.WHITE, "Dark" to ThemeMode.DARK, "Black" to ThemeMode.BLACK)
@@ -126,6 +130,8 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             }
             item { Toggle("Trackpad mode", "Drag to move a cursor instead of touching directly", s.displayTrackpad) { s.displayTrackpad = it } }
 
+            item { Toggle("Linux apps in their own windows", "Each Linux app opens as its own app, with a card in Recents. Off: they share the Linux display.", s.linuxAppWindows) { s.linuxAppWindows = it } }
+
             item { SectionHeader("Launcher") }
             item {
                 ListRow("Make Dither your home screen", onClick = {
@@ -147,6 +153,41 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
                     },
                 )
             }
+            item { SectionHeader("Updates") }
+            item {
+                val update by app.updater.state.collectAsState()
+                val u = update
+                Column {
+                    ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = updateStatus(u))
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (u) {
+                            UpdateState.Idle, UpdateState.UpToDate -> PillButton("Check for updates", { app.updater.check(force = true) }, compact = true)
+                            UpdateState.Checking -> PillButton("Checking…", {}, compact = true, enabled = false)
+                            is UpdateState.Available -> PillButton("Download ${u.version} (${formatSize(u.size)})", { app.updater.download() }, compact = true)
+                            is UpdateState.Downloading -> PillButton("Downloading ${(u.fraction * 100).toInt()}%", {}, compact = true, enabled = false)
+                            is UpdateState.ReadyToInstall, is UpdateState.NeedsPermission -> PillButton("Install", { app.updater.install() }, compact = true)
+                            UpdateState.Installing -> PillButton("Installing…", {}, compact = true, enabled = false)
+                            is UpdateState.Failed -> PillButton("Try again", { app.updater.check(force = true) }, compact = true)
+                        }
+                        if (u is UpdateState.Available && u.notes.isNotBlank()) {
+                            Text(u.notes.trim().lines().take(12).joinToString("\n"), style = Dither.type.small, color = Dither.colors.textSecondary)
+                        }
+                    }
+                }
+            }
+            item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
+            item {
+                ListRow(
+                    "Update Linux packages",
+                    supporting = if (app.linux.ready) "Runs sudo apt update and full-upgrade in a terminal, as you" else "Available once Ubuntu is ready",
+                    onClick = {
+                        if (!app.linux.ready) return@ListRow
+                        val tab = app.terminals.open(listOf("/bin/bash", "-lc", "sudo apt-get update && sudo apt-get full-upgrade; echo; read -rp 'Press Enter to close' _"), label = "Update Linux")
+                        UiBus.send(UiEvent.ShowTerminal(tab.id))
+                    },
+                )
+            }
+
             item { SectionHeader("About") }
             item { ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = "Built with the Dither design system", onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sifi11/dither-launcher"))) }) }
             item { ListRow("Open-source licences", onClick = { licenses = true }) }
@@ -175,6 +216,20 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
         }
     }
 }
+
+private fun updateStatus(u: UpdateState) = when (u) {
+    UpdateState.Idle -> "Not checked yet"
+    UpdateState.Checking -> "Checking…"
+    UpdateState.UpToDate -> "You're up to date"
+    is UpdateState.Available -> "${u.version} is available"
+    is UpdateState.Downloading -> "Downloading ${u.version}…"
+    is UpdateState.ReadyToInstall -> "${u.version} is ready to install"
+    is UpdateState.NeedsPermission -> "Allow installs from Dither in the screen that opened, then come back and tap Install again."
+    UpdateState.Installing -> "Installing…"
+    is UpdateState.Failed -> u.message
+}
+
+private fun formatSize(bytes: Long) = if (bytes <= 0) "unknown size" else "%.1f MB".format(bytes / 1048576.0)
 
 @Composable
 private fun Toggle(title: String, supporting: String?, value: Boolean, onChange: (Boolean) -> Unit) {

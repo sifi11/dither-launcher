@@ -15,6 +15,8 @@ class Settings(context: Context) {
     private fun bool(key: String, default: Boolean) = Pref(key, default, { prefs.getBoolean(key, default) }) { prefs.edit().putBoolean(key, it).apply() }
     private fun float(key: String, default: Float) = Pref(key, default, { prefs.getFloat(key, default) }) { prefs.edit().putFloat(key, it).apply() }
 
+    private fun long(key: String, default: Long) = Pref(key, default, { prefs.getLong(key, default) }) { prefs.edit().putLong(key, it).apply() }
+
     var palette by string("palette", DitherPalette.SLATE.name)
     var mode by string("mode", ThemeMode.SYSTEM.name)
     var dither by float("dither", 1f)
@@ -35,6 +37,15 @@ class Settings(context: Context) {
     var displayScale by float("displayScale", 2f)
     var displayTrackpad by bool("displayTrackpad", false)
     var terminalTextSp by float("terminalTextSp", 13f)
+    /** Linux GUI apps open as their own Android tasks, each with a card in Recents, instead of on the shared Linux display. */
+    var linuxAppWindows by bool("linuxAppWindows", true)
+
+    /** Look for new releases on GitHub now and then. */
+    var checkUpdates by bool("checkUpdates", true)
+    /** When the last update check ran, in epoch milliseconds. */
+    var lastUpdateCheck by long("lastUpdateCheck", 0L)
+    /** The newest version we already posted a notification for. */
+    var notifiedUpdate by string("notifiedUpdate", "")
 
     /** Pinned apps in the dock, as keys from [dev.sifi11.ditherlauncher.apps.AppEntry.key], joined by newlines. */
     var dock by string("dock", "")

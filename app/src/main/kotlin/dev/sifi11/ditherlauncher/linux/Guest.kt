@@ -21,6 +21,8 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
         user: GuestUser = GuestUser.Dither,
         cwd: String = user.home,
         env: Map<String, String> = emptyMap(),
+        /** Keep the process's stdin open for the caller to write to; otherwise it reads as empty. */
+        input: Boolean = false,
     ): Process {
         val launch = proot.launch(command, user, cwd, env)
         return ProcessBuilder(launch.argv)
@@ -31,7 +33,7 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
                 environment().putAll(launch.env)
             }
             .start()
-            .also { it.outputStream.close() } // Nothing here is interactive: stdin reads as empty.
+            .also { if (!input) it.outputStream.close() }
     }
 
     /**
