@@ -130,13 +130,20 @@ class AppWindows(
             fail(token, "${slot.label} stopped (exit $code) before opening a window.\n\n${logTail()}".trim())
             return
         }
-        // Programs that hand off to one already running (a second Firefox, say) exit at once.
+        // Programs that hand off to one already running (a second Firefox, say) exit at once, and
+        // that one comes forward. Anything else that quits without a window says why, rather
+        // than its task vanishing as if nothing happened.
         scope.launch {
             delay(4000)
             if (slot(token) !is WindowSlot.Opening) return@launch
-            _slots.update { it - token }
-            finish(token)
-            shownFor(slot.hints)?.let(::front)
+            val running = shownFor(slot.hints)
+            if (running != null) {
+                _slots.update { it - token }
+                finish(token)
+                front(running)
+            } else {
+                fail(token, "${slot.label} closed before opening a window.\n\n${logTail()}".trim())
+            }
         }
     }
 
