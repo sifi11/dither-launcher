@@ -25,6 +25,16 @@ object AppPage {
         return if (gap < 0) cells + key else cells.toMutableList().also { it[gap] = key }
     }
 
+    /** Puts an app in the cell that was picked, or in the first empty one if that cell is taken. */
+    fun put(cells: List<String>, key: String, at: Int): List<String> {
+        if (key in cells) return cells
+        if (at < 0 || cells.getOrNull(at).orEmpty().isNotEmpty()) return add(cells, key)
+        val out = cells.toMutableList()
+        while (out.size <= at) out += ""
+        out[at] = key
+        return out
+    }
+
     /** Takes an app off the page, leaving its cell empty. */
     fun remove(cells: List<String>, key: String): List<String> = cells.map { if (it == key) "" else it }
 

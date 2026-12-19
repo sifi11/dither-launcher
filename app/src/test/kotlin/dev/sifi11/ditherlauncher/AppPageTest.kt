@@ -26,6 +26,14 @@ class AppPageTest {
         assertEquals(listOf("a"), AppPage.add(listOf("a"), "a"))
     }
 
+    @Test fun puttingUsesThePickedCellIfItIsFree() {
+        assertEquals(listOf("", "", "", "x"), AppPage.put(emptyList(), "x", 3))
+        assertEquals(listOf("a", "", "x"), AppPage.put(listOf("a", "", ""), "x", 2))
+        assertEquals(listOf("a", "x", "b"), AppPage.put(listOf("a", "", "b"), "x", 2))
+        assertEquals(listOf("a", "x"), AppPage.put(listOf("a"), "x", -1))
+        assertEquals(listOf("a"), AppPage.put(listOf("a"), "a", 4))
+    }
+
     @Test fun removingKeepsTheOthersInPlace() {
         assertEquals(listOf("a", "", "c"), AppPage.remove(listOf("a", "b", "c"), "b"))
     }

@@ -82,31 +82,32 @@ import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.AppPage
 import kotlin.math.roundToInt
 
-/** The page's cells as they are shown. Until it's first changed, it lists every app by name. */
-private fun DitherApp.pageCells(): List<String> =
-    if (settings.pageArranged) AppPage.parse(settings.page) else apps.byName(settings.list(settings.hidden).toSet()).map { it.key }
+private fun DitherApp.pageCells(): List<String> = AppPage.parse(settings.page)
 
 private fun DitherApp.savePage(cells: List<String>) {
     settings.page = AppPage.format(cells)
-    settings.pageArranged = true
 }
+
+/** The add sheet was opened from the button, not by holding a cell. */
+private const val ANY_CELL = -1
 
 /** An app picked up off the page: which cell it came from, and where the finger is. */
 private data class Held(val from: Int, val key: String, val start: Offset, val at: Offset, val moved: Boolean = false)
 
 /**
- * The apps page you lay out yourself. Hold an app and drag it to any cell, or let go without moving
- * for its menu. The alphabetical list of everything is the drawer, a swipe up from Home.
+ * The apps page you lay out yourself, empty until you add to it. Hold an empty cell to add an app
+ * there. Hold an app and drag it to any cell, or let go without moving for its menu. The alphabetical list of everything is the drawer, a swipe up from Home.
  */
 @Composable
 fun AppsScreen(app: DitherApp, drawer: DrawerState) {
     val columns = app.settings.pageColumns.coerceIn(3, 6)
     val grid = rememberLazyGridState()
-    // Derived, so dragging an app doesn't sort every app again with each move of the finger.
+    // Derived, so dragging an app doesn't read the page again with each move of the finger.
     val cells by remember { derivedStateOf { app.pageCells() } }
     var held by remember { mutableStateOf<Held?>(null) }
     var menu by remember { mutableStateOf<String?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    // The cell apps are being added to, or ANY_CELL.
+    var adding by remember { mutableStateOf<Int?>(null) }
     var layout by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -133,7 +134,7 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
         Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Apps", Modifier.weight(1f), style = Dither.type.display, color = Dither.colors.text)
             CircleIconButton(Icons.Rounded.Search, "All apps, A to Z", { drawer.open() })
-            CircleIconButton(Icons.Rounded.Add, "Add apps to this page", { adding = true })
+            CircleIconButton(Icons.Rounded.Add, "Add apps to this page", { adding = ANY_CELL })
             CircleIconButton(Icons.Rounded.Settings, "Page layout", { layout = true })
         }
         // Padding outside the touch area, so touches and cells are measured from the same corner.
@@ -145,8 +146,21 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                         val from = grid.cellAt(press.position) ?: return@awaitEachGesture
-                        val key = current.getOrNull(from)?.takeIf { app.apps.find(it) != null } ?: return@awaitEachGesture
+                        val key = current.getOrNull(from).orEmpty()
+                        if (key.isNotEmpty() && app.apps.find(key) == null) return@awaitEachGesture
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (key.isEmpty()) {
+                            // Opened on release, so the sheet doesn't come up under a finger that's still down.
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                event.changes.forEach { it.consume() }
+                                if (change.pressed) continue
+                                adding = from
+                                break
+                            }
+                            return@awaitEachGesture
+                        }
                         held = Held(from, key, press.position, press.position)
                         try {
                             while (true) {
@@ -195,14 +209,15 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
             }
             if (cells.all { it.isEmpty() }) {
                 Column(Modifier.align(Alignment.Center).padding(bottom = NavClearance), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("An empty page, ready to arrange", style = Dither.type.body, color = Dither.colors.textSecondary)
+                    Text("Nothing here yet", style = Dither.type.bodyStrong, color = Dither.colors.text)
+                    Text("Add the apps you want, or hold any empty spot.", style = Dither.type.small, color = Dither.colors.textSecondary)
                     Spacer(Modifier.height(12.dp))
-                    PillButton("Add apps", { adding = true }, icon = Icons.Rounded.Add)
+                    PillButton("Add apps", { adding = ANY_CELL }, icon = Icons.Rounded.Add)
                 }
             }
         }
     }
-    if (adding) AddAppsSheet(app) { adding = false }
+    adding?.let { cell -> AddAppsSheet(app, cell) { adding = null } }
     if (layout) PageLayoutSheet(app, columns) { layout = false }
 }
 
@@ -233,8 +248,7 @@ private fun PageTile(app: DitherApp, entry: AppEntry, menu: Boolean, lifted: Boo
 @Composable
 fun AppTile(app: DitherApp, entry: AppEntry, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    val onPage = app.settings.pageArranged && entry.key in AppPage.parse(app.settings.page)
-    val add = if (!app.settings.pageArranged || onPage) emptyList()
+    val add = if (entry.key in app.pageCells()) emptyList()
     else listOf(MenuItem("Add to Apps page", Icons.Rounded.Add) { app.savePage(AppPage.add(app.pageCells(), entry.key)) })
     PopupMenu(menu, { menu = false }, add + appMenu(app, entry)) {
         TileFace(
@@ -267,15 +281,15 @@ private fun appMenu(app: DitherApp, entry: AppEntry): List<MenuItem> = buildList
         add(MenuItem("App info", Icons.Rounded.Info) { app.apps.appInfo(entry) })
         add(MenuItem("Hide", Icons.Rounded.Delete) {
             app.settings.hidden = (app.settings.list(app.settings.hidden) + entry.key).joinToString("\n")
-            if (app.settings.pageArranged) app.savePage(AppPage.remove(app.pageCells(), entry.key))
+            app.savePage(AppPage.remove(app.pageCells(), entry.key))
         })
         add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.apps.uninstall(entry) })
     }
 }
 
-/** Ticks apps on and off the page. */
+/** Ticks apps on and off the page. The first one goes to [cell], and others to the first gaps. */
 @Composable
-private fun AddAppsSheet(app: DitherApp, onDismiss: () -> Unit) {
+private fun AddAppsSheet(app: DitherApp, cell: Int, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val cells = app.pageCells()
     val all = app.apps.byName(app.settings.list(app.settings.hidden).toSet())
@@ -288,7 +302,7 @@ private fun AddAppsSheet(app: DitherApp, onDismiss: () -> Unit) {
                 val on = entry.key in cells
                 ListRow(
                     entry.label,
-                    onClick = { app.savePage(if (on) AppPage.remove(app.pageCells(), entry.key) else AppPage.add(app.pageCells(), entry.key)) },
+                    onClick = { app.savePage(if (on) AppPage.remove(app.pageCells(), entry.key) else AppPage.put(app.pageCells(), entry.key, cell)) },
                     leading = { AppIcon(app, entry, Modifier.padding(start = 8.dp), size = 36.dp) },
                     trailing = { DitherSwitch(on, null, Modifier.padding(end = 12.dp)) },
                 )
@@ -301,19 +315,18 @@ private fun AddAppsSheet(app: DitherApp, onDismiss: () -> Unit) {
 private fun PageLayoutSheet(app: DitherApp, columns: Int, onDismiss: () -> Unit) {
     DitherSheet(onDismiss) { close ->
         Text("Page layout", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
-        Text("Hold an app and drag it where you want it.", Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textSecondary)
+        Text("Hold an app to drag it where you want it. Hold an empty spot to add one there.", Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textSecondary)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (3..6).forEach { n ->
                 DitherChip("$n columns", n == columns, {
-                    if (app.settings.pageArranged) app.savePage(AppPage.reflow(app.pageCells(), columns, n))
+                    app.savePage(AppPage.reflow(app.pageCells(), columns, n))
                     app.settings.pageColumns = n
                 })
             }
         }
         ListRow("App names", onClick = { app.settings.pageLabels = !app.settings.pageLabels }, trailing = { DitherSwitch(app.settings.pageLabels, null, Modifier.padding(end = 12.dp)) })
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("Start empty", { close { app.savePage(emptyList()) } }, compact = true, style = PillStyle.Secondary)
-            PillButton("Every app, A to Z", { close { app.settings.pageArranged = false } }, compact = true, style = PillStyle.Ghost)
+        if (app.pageCells().any { it.isNotEmpty() }) {
+            PillButton("Clear the page", { close { app.savePage(emptyList()) } }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), compact = true, style = PillStyle.Danger)
         }
         Spacer(Modifier.height(12.dp))
     }

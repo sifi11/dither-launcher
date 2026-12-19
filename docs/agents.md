@@ -100,7 +100,7 @@ Checked on 2026-12-19 with Claude Code 2.1.353, Codex 0.179.0 and OpenCode 2.6.4
 
 | Agent | On a plan | On an API key | Checked |
 |---|---|---|---|
-| Claude Code | `/usage`: session and weekly limits | Added up by the launcher from each finished task's cost | Real runs on a plan. With an API key, only `/usage` using a fake key |
+| Claude Code | `/usage`: 5-hour (Claude calls it the session) and weekly limits | Added up by the launcher from each finished task's cost | Real runs on a plan. With an API key, only `/usage` using a fake key |
 | Codex | `account/rateLimits/read` on `codex app-server` | Codex doesn't say, so only the link to the bill is shown | Not signed in: the answers follow its generated JSON schema |
 | OpenCode | No limits reported | `opencode stats`: today and this month | Real runs, on the free model |
 
