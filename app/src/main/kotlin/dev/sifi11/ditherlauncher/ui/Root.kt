@@ -127,7 +127,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
                     if (nav) Box(
                         // Fades as the drawer comes up, and is itself a place to pull it up from.
-                        Modifier.graphicsLayer { alpha = 1f - drawer.progress }.then(if (route == Route.Home) Modifier.pullsUp(drawer) else Modifier),
+                        Modifier.graphicsLayer { alpha = 1f - drawer.progress }.then(if (route == Route.Home || route == Route.Apps) Modifier.pullsUp(drawer) else Modifier),
                     ) {
                         FloatingNav(
                             listOf(

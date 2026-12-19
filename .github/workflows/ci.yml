@@ -30,6 +30,7 @@ jobs:
               *) bash -n "$f" || exit 1 ;;
             esac
           done
+          for f in app/src/main/assets/guest/lib/*.mjs; do node --check "$f" || exit 1; done
       - name: Unit tests
         run: ./gradlew --no-daemon :terminal:testDebugUnitTest :rfb:test :app:testDebugUnitTest
       - name: Build debug APK

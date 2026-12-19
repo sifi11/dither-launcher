@@ -94,7 +94,7 @@ The Codex list comes from its binary and documentation, Copilot's and Grok's fro
 
 ## Usage
 
-Checked on 2026-12-19 with Claude Code 2.1.353, Codex 0.179.0 and OpenCode 2.6.4, from a shell in the launcher's Ubuntu.
+Checked on 2026-12-19 with Claude Code 2.1.353, Codex 0.179.0, OpenCode 2.6.4 and Copilot 1.0.129, from a shell in the launcher's Ubuntu.
 
 `usage.script` asks the agent what its account has used, without calling a model, and `usage.format` names the reader in `Usage.kt`. `billingUrl` is where to see the real bill for an API key.
 
@@ -102,8 +102,16 @@ Checked on 2026-12-19 with Claude Code 2.1.353, Codex 0.179.0 and OpenCode 2.6.4
 |---|---|---|---|
 | Claude Code | `/usage`: 5-hour (Claude calls it the session) and weekly limits | Added up by the launcher from each finished task's cost | Real runs on a plan. With an API key, only `/usage` using a fake key |
 | Codex | `account/rateLimits/read` on `codex app-server` | Codex doesn't say, so only the link to the bill is shown | Not signed in: the answers follow its generated JSON schema |
+| Antigravity | `agy usage --json`: 5-hour and weekly limits for each group of models | Its command refuses a Gemini API key | Not signed in: the fields follow another reader's test data |
+| Muse | `muse usage --json`: 5-hour and weekly limits | Nothing shown | Not signed in: the fields follow its binary and another reader |
+| Copilot | `account.getQuota` in the server mode its SDK uses: the month's allowance | Not applicable | Real run of 1.0.129 |
+| Grok | `_x.ai/billing` on `grok agent stdio`, or `grok usage --json` from versions with a background service | Nothing shown | Not signed in: the method answers, and the fields follow another reader's test data |
+| Cursor | `GetCurrentPeriodUsage` on Cursor's server, which its own `/usage` calls: the month's or week's allowance | `CURSOR_API_KEY` alone shows nothing | Not signed in: the server answers, and the fields follow the CLI's message definitions |
+| Pi | Doesn't know a subscription's limits | Added up from the costs in its sessions: today and this month | Made-up sessions, following its documented format |
 | OpenCode | No limits reported | `opencode stats`: today and this month | Real runs, on the free model |
 
 - Claude Code's `total_cost_usd` covers the whole conversation again on every resumed turn. `model_usage_since_last_result` is the turn alone, so that is what gets added up.
 - Those costs are list-price estimates. Turns that are stopped, and Claude Code sessions in a terminal, aren't counted.
-- Pi, Antigravity, Copilot, Cursor, Muse and Grok have no `usage` yet.
+- `guest/lib/usage.mjs` does the asking for Copilot, Grok, Cursor and Pi, which take more than one command.
+- Cursor has no command for this, so the script reads the access token Cursor saved at sign-in and sends it to Cursor's own server, nowhere else. The call isn't documented and may change.
+- At most two agents are asked at a time.

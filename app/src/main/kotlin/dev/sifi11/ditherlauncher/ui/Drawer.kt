@@ -109,6 +109,8 @@ fun Modifier.pullsUp(drawer: DrawerState, allowed: (Offset) -> Boolean = { true 
             try {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    // Something around this already has the finger, such as an app being dragged.
+                    if (!pulling && change.isConsumed) break
                     velocity.addPosition(change.uptimeMillis, change.position)
                     if (!pulling) {
                         val moved = change.position - down.position

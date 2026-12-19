@@ -57,6 +57,7 @@ class Settings(context: Context) {
     /** The Apps page as the user arranged it, in [dev.sifi11.ditherlauncher.apps.AppPage]'s format. Empty until apps are added. */
     var page by string("page", "")
     var pageColumns by int("pageColumns", 4)
+    var pageRows by int("pageRows", 5)
     var pageLabels by bool("pageLabels", true)
 
     val paletteValue get() = runCatching { DitherPalette.valueOf(palette) }.getOrDefault(DitherPalette.SLATE)
