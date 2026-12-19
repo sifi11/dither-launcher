@@ -121,7 +121,7 @@ class UsageTest {
         assertNull(UsageReport.parse("muse", """{"schemaVersion":1,"allowance":null,"reason":"no_allowance"}"""))
     }
 
-    /** Real output of Copilot 1.0.128, without the fields that aren't read. */
+    /** Real output of Copilot 1.0.129, without the fields that aren't read. */
     @Test fun copilotCountsByTheMonth() {
         val report = UsageReport.parse(
             "copilot",
