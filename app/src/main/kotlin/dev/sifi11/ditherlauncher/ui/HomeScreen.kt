@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -52,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
@@ -116,11 +114,15 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
             prompt = ""
             return
         }
-        if (app.slashCommand(t)) {
-            prompt = ""
-            return
+        when (app.slashCommand(t)) {
+            DitherApp.Slash.Handled -> {
+                prompt = ""
+                return
+            }
+            DitherApp.Slash.Refused -> return
+            DitherApp.Slash.ForAgent -> {}
         }
-        val agent = app.settings.defaultAgent.takeIf { app.agents.installed(it) } ?: app.agents.installedAgents.firstOrNull()?.id
+        val agent = app.currentAgent?.id
         if (agent == null) {
             UiBus.send(UiEvent.Toast(if (app.linux.ready) "Install an agent first" else "Ubuntu is still setting up"))
             navigator.tab(Route.Agents)
@@ -182,7 +184,8 @@ fun HomeScreen(app: DitherApp, navigator: Navigator) {
                 .padding(bottom = if (imeVisible) 8.dp else 84.dp),
         ) {
             if (prompt.isBlank()) Dock(app)
-            Matches(app, prompt) { prompt = "" }
+            if (prompt.startsWith("/")) SlashMenu(app, app.currentAgent, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
+            else Matches(app, prompt) { prompt = "" }
             Composer(app, prompt, { prompt = it }, onPick = { picker = true }, onSend = { send(prompt) })
         }
     }
@@ -266,7 +269,7 @@ private fun LinuxCard(app: DitherApp, state: LinuxState) {
 @Composable
 fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val spec = app.agents.spec(run.agentId)
-    val last = (if (run.running) run.live else run.turns.lastOrNull()?.output).orEmpty()
+    val last = (if (run.running) run.live.lastOrNull { it.text.isNotBlank() }?.text else run.turns.lastOrNull()?.output).orEmpty()
         .lineSequence().lastOrNull { it.isNotBlank() }?.trim()
     ListRow(
         run.title,
@@ -355,7 +358,7 @@ private fun Matches(app: DitherApp, prompt: String, clear: () -> Unit) {
 @Composable
 private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit, onPick: () -> Unit, onSend: () -> Unit) {
     val colors = Dither.colors
-    val spec = app.agents.spec(app.settings.defaultAgent)?.takeIf { app.agents.installed(it.id) } ?: app.agents.installedAgents.firstOrNull()
+    val spec = app.currentAgent
     val shape = RoundedCornerShape(28.dp)
     Row(
         Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth()
@@ -373,12 +376,10 @@ private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit,
                     style = Dither.type.body, color = colors.textTertiary, maxLines = 1,
                 )
             }
-            BasicTextField(
+            PromptField(
                 prompt,
                 onChange,
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                textStyle = Dither.type.body.copy(color = colors.text),
-                cursorBrush = SolidColor(colors.accent),
                 maxLines = 5,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() }),

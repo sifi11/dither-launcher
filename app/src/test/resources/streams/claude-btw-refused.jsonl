@@ -1,0 +1,3 @@
+{"type": "system", "subtype": "init", "session_id": "056a1778-e912-46ab-ad11-9f08b84fec6a"}
+{"type": "assistant", "message": {"id": "04ff506e-b658-4294-b829-3ec9a376f0ee", "role": "assistant", "content": [{"type": "text", "text": "/btw isn't available in this environment."}]}, "parent_tool_use_id": null, "session_id": "056a1778-e912-46ab-ad11-9f08b84fec6a"}
+{"is_error": false, "session_id": "056a1778-e912-46ab-ad11-9f08b84fec6a", "subtype": "success", "result": "/btw isn't available in this environment.", "type": "result"}

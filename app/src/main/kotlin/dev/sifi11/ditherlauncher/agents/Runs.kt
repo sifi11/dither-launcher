@@ -3,6 +3,7 @@ package dev.sifi11.ditherlauncher.agents
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.sifi11.ditherlauncher.Keepalive
@@ -10,7 +11,6 @@ import dev.sifi11.ditherlauncher.Notifier
 import dev.sifi11.ditherlauncher.data.Settings
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
-import dev.sifi11.ditherlauncher.linux.plainText
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -20,12 +20,31 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Turn(val prompt: String, val output: String, val started: Long, val ended: Long? = null, val exit: Int? = null)
+data class Turn(
+    val prompt: String,
+    /** The answer as plain text. */
+    val output: String,
+    val started: Long,
+    val ended: Long? = null,
+    val exit: Int? = null,
+    /** Everything the agent said, thought and did. Empty in tasks saved before this was kept. */
+    val parts: List<Part> = emptyList(),
+)
+
+/** A question asked with /btw. It is never saved: it isn't part of the conversation. */
+class Aside(val question: String) {
+    var parts by mutableStateOf<List<Part>>(emptyList())
+    var running by mutableStateOf(true)
+    internal var job: Job? = null
+}
 
 /**
  * A task: a conversation with one agent about one folder in Ubuntu. Each turn is one headless run
@@ -34,8 +53,15 @@ data class Turn(val prompt: String, val output: String, val started: Long, val e
 class Run(val id: String, val agentId: String, val title: String, val dir: String, val created: Long, turns: List<Turn>) {
     val turns = mutableStateListOf<Turn>().apply { addAll(turns) }
     var running by mutableStateOf(false)
-    /** Output of the turn in progress. */
-    var live by mutableStateOf("")
+    /** What the turn in progress has said, thought and done so far. */
+    var live by mutableStateOf<List<Part>>(emptyList())
+    val asides = mutableStateListOf<Aside>()
+    /** The agent's own id for the conversation, so follow-ups never pick up another one in the folder. */
+    var session by mutableStateOf<String?>(null)
+    /** True after /clear: the next message starts a new conversation. */
+    var fresh by mutableStateOf(false)
+    /** Flags set with commands such as /model, by command name. */
+    val options = mutableStateMapOf<String, String>()
     val updated get() = turns.lastOrNull()?.let { it.ended ?: it.started } ?: created
     val failed get() = !running && (turns.lastOrNull()?.exit ?: 0) != 0
     internal var job: Job? = null
@@ -43,9 +69,12 @@ class Run(val id: String, val agentId: String, val title: String, val dir: Strin
 
     fun toJson() = JSONObject()
         .put("id", id).put("agent", agentId).put("title", title).put("dir", dir).put("created", created)
+        .apply { session?.let { put("session", it) }; if (fresh) put("fresh", true) }
+        .put("options", JSONObject(options.toMap()))
         .put("turns", JSONArray(turns.map { t ->
             JSONObject().put("prompt", t.prompt).put("output", t.output).put("started", t.started)
                 .apply { t.ended?.let { put("ended", it) }; t.exit?.let { put("exit", it) } }
+                .apply { if (t.parts.isNotEmpty()) put("parts", JSONArray(t.parts.map { it.toJson() })) }
         }))
 
     companion object {
@@ -58,10 +87,15 @@ class Run(val id: String, val agentId: String, val title: String, val dir: Strin
                         if (t.has("ended")) t.getLong("ended") else null,
                         // A turn that never ended was cut off when the app died.
                         if (t.has("exit")) t.getInt("exit") else -1,
+                        parts = t.optJSONArray("parts")?.let { p -> (0 until p.length()).mapNotNull { Part.fromJson(p.getJSONObject(it)) } }.orEmpty(),
                     )
                 }
             }
-            return Run(o.getString("id"), o.getString("agent"), o.getString("title"), o.getString("dir"), o.getLong("created"), turns)
+            return Run(o.getString("id"), o.getString("agent"), o.getString("title"), o.getString("dir"), o.getLong("created"), turns).apply {
+                session = o.optString("session").ifEmpty { null }
+                fresh = o.optBoolean("fresh")
+                o.optJSONObject("options")?.let { saved -> saved.keys().forEach { options[it] = saved.getString(it) } }
+            }
         }
     }
 }
@@ -102,7 +136,58 @@ class Runs(
         if (run.running) return
         all.remove(run)
         all.add(0, run)
-        turn(run, prompt, resume = true, auto = auto)
+        turn(run, prompt, resume = !run.fresh, auto = auto)
+    }
+
+    /** Forgets the conversation but keeps the folder and what's on screen. */
+    fun startOver(run: Run) {
+        run.session = null
+        run.fresh = true
+        save(run)
+    }
+
+    /** Sets a flag, such as the model, for the rest of this task. */
+    fun setOption(run: Run, name: String, value: String) {
+        run.options[name] = value
+        save(run)
+    }
+
+    /**
+     * Asks a question about the conversation without adding to it. It runs beside the task, on a
+     * copy of the session, so it works while the agent is busy. False if there's no session yet.
+     */
+    fun aside(run: Run, question: String): Boolean {
+        val spec = agents.spec(run.agentId) ?: return false
+        val side = spec.side ?: return false
+        val session = run.session ?: return false
+        val aside = Aside(question)
+        run.asides.add(aside)
+        val command = AgentCatalog.fill(AgentCatalog.withFlags(AgentCatalog.named(side, session), spec.streamArgs + flags(run, spec)), question)
+        val reason = "${spec.name} is answering#aside-${System.identityHashCode(aside)}"
+        Keepalive.hold(reason)
+        aside.job = scope.launch {
+            val stream = AgentStream.of(spec.stream)
+            var error: String? = null
+            try {
+                read(run, spec, command, stream) { aside.parts = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't ask"
+            } finally {
+                withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    aside.parts = stream.parts() + listOfNotNull(error?.let { Part(Part.Kind.Text, it) })
+                    aside.running = false
+                    Keepalive.release(reason)
+                }
+            }
+        }
+        return true
+    }
+
+    fun dismiss(run: Run, aside: Aside) {
+        aside.job?.cancel()
+        run.asides.remove(aside)
     }
 
     fun stop(run: Run) {
@@ -111,6 +196,7 @@ class Runs(
 
     fun delete(run: Run) {
         stop(run)
+        run.asides.toList().forEach { dismiss(run, it) }
         all.remove(run)
         File(dir, "${run.id}.json").delete()
     }
@@ -133,36 +219,45 @@ class Runs(
         }
         // Agents with no way to resume a headless session get the conversation so far instead.
         val text = if (resume && spec.oneshotResume == null) contextFor(run) + prompt else prompt
-        val command = listOf("/usr/local/lib/dither/run.sh") + AgentCatalog.fill(template, text)
+        val plain = AgentCatalog.withFlags(if (resume) AgentCatalog.inSession(spec, template, run.session) else template, flags(run, spec))
         val started = Turn(prompt, "", System.currentTimeMillis())
         run.turns.add(started)
         run.running = true
-        run.live = ""
+        run.live = emptyList()
+        run.fresh = false
         save(run)
         val reason = "${spec.name} is working#run-${run.id}"
         Keepalive.hold(reason)
         run.job = scope.launch {
-            var raw = StringBuilder()
+            var stream = AgentStream.of(spec.stream)
+            var note: String? = null
             var exit = -1
             try {
-                val result = linux.guest.run(command, cwd = run.dir, env = spec.env + mapOf("DITHER_TASK" to run.id, "CI" to "1", "NO_COLOR" to "1")) { chunk ->
-                    raw.append(chunk)
-                    if (raw.length > 400_000) raw = StringBuilder(raw.takeLast(300_000))
-                    val shown = plainText(raw.toString())
-                    scope.launch { run.live = shown }
+                exit = read(run, spec, AgentCatalog.fill(AgentCatalog.withFlags(plain, spec.streamArgs), text), stream) { show(run, stream, it) }
+                // An older or newer agent may not know the streaming flags. It did nothing yet, so ask for plain text.
+                if (exit != 0 && spec.stream != null && !stream.understood && badFlag.containsMatchIn(stream.answer())) {
+                    stream = PlainStream()
+                    exit = read(run, spec, AgentCatalog.fill(plain, text), stream) { show(run, stream, it) }
                 }
-                exit = result.code
             } catch (e: kotlinx.coroutines.CancellationException) {
-                raw.append("\n\nStopped.")
+                note = "Stopped."
                 exit = 130
             } catch (e: Exception) {
-                raw.append("\n\n${e.message}")
+                note = e.message
             } finally {
-                val done = started.copy(output = plainText(raw.toString()).trim(), ended = System.currentTimeMillis(), exit = exit)
+                stream.finish()
+                val done = started.copy(
+                    output = listOfNotNull(stream.answer().ifEmpty { null }, note).joinToString("\n\n"),
+                    ended = System.currentTimeMillis(),
+                    exit = exit,
+                    // "Stopped" is shown from the exit code.
+                    parts = stream.parts() + listOfNotNull(note?.takeIf { exit != 130 }?.let { Part(Part.Kind.Text, it) }),
+                )
                 withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                     run.turns[run.turns.lastIndex] = done
+                    stream.session?.let { run.session = it }
                     run.running = false
-                    run.live = ""
+                    run.live = emptyList()
                     save(run)
                     run.waiters.forEach { it.complete(done) }
                     run.waiters.clear()
@@ -170,6 +265,35 @@ class Runs(
                     if (exit != 130) Notifier.taskFinished(context, run, spec, done)
                 }
             }
+        }
+    }
+
+    private fun flags(run: Run, spec: AgentSpec): List<String> =
+        run.options.entries.sortedBy { it.key }.flatMap { (name, value) -> spec.options[name].orEmpty().map { it.replace("{value}", value) } }
+
+    private fun show(run: Run, stream: AgentStream, parts: List<Part>) {
+        run.live = parts
+        // Known from the first event, so /btw works during a task's very first turn.
+        stream.session?.let { if (run.session != it) run.session = it }
+    }
+
+    /** Runs the agent, passing on what it says many times a second but never faster than a screen can show. */
+    private suspend fun read(run: Run, spec: AgentSpec, command: List<String>, stream: AgentStream, show: (List<Part>) -> Unit): Int = coroutineScope {
+        val news = Channel<Unit>(Channel.CONFLATED)
+        val painter = launch {
+            for (unused in news) {
+                show(withContext(Dispatchers.Default) { synchronized(stream) { stream.parts() } })
+                delay(60)
+            }
+        }
+        try {
+            val env = spec.env + mapOf("DITHER_TASK" to run.id, "CI" to "1", "NO_COLOR" to "1")
+            linux.guest.run(listOf("/usr/local/lib/dither/run.sh") + command, cwd = run.dir, env = env, keep = 4096) { chunk ->
+                synchronized(stream) { stream.feed(chunk) }
+                news.trySend(Unit)
+            }.code.also { synchronized(stream) { stream.finish() } }
+        } finally {
+            painter.cancel()
         }
     }
 
@@ -181,6 +305,8 @@ class Runs(
     private fun save(run: Run) {
         File(dir, "${run.id}.json").writeText(run.toJson().toString())
     }
+
+    private val badFlag = Regex("unknown option|unexpected argument|unrecognized|unknown flag", RegexOption.IGNORE_CASE)
 
     private fun slug(text: String) = text.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32).trimEnd('-').ifEmpty { "task" }
 }

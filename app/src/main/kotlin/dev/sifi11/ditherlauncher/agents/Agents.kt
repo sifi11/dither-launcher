@@ -49,6 +49,36 @@ class Agents(private val context: Context, private val linux: Linux, private val
 
     fun installed(id: String) = status[id] is AgentStatus.Installed
 
+    private val found = mutableStateMapOf<String, List<SlashCommand>>()
+    private val asking = HashSet<String>()
+
+    /** The slash commands [spec] has in [cwd]: the catalogue's at once, plus any the agent has since listed. */
+    fun commands(spec: AgentSpec, cwd: String): List<SlashCommand> =
+        SlashCommands.merge(spec.commands, found["${spec.id}:$cwd"] ?: emptyList())
+
+    /** Asks the agent which commands it has in [cwd], where a project may add its own. No model is called. */
+    fun loadCommands(spec: AgentSpec, cwd: String) {
+        val script = spec.listCommands ?: return
+        val key = "${spec.id}:$cwd"
+        if (!installed(spec.id) || key in found || !asking.add(key)) return
+        scope.launch {
+            try {
+                linux.paths.host(cwd).mkdirs()
+                val result = linux.guest.run(
+                    listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", script), cwd = cwd, env = spec.env + mapOf("CI" to "1", "NO_COLOR" to "1"),
+                    keep = 2 * 1024 * 1024,
+                )
+                SlashCommands.parseFound(result.output).takeIf { it.isNotEmpty() }?.let { found[key] = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("DitherAgents", "Couldn't list ${spec.name}'s commands", e)
+            } finally {
+                asking.remove(key)
+            }
+        }
+    }
+
     val installedAgents get() = catalog.filter { installed(it.id) }
 
     /** Looks at Ubuntu's files to see which agents are installed. Quick: nothing is started. */

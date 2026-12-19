@@ -1,6 +1,8 @@
 package dev.sifi11.ditherlauncher
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -9,8 +11,12 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.sifi11.ditherlauncher.agents.AgentCatalog
+import dev.sifi11.ditherlauncher.agents.AgentSpec
 import dev.sifi11.ditherlauncher.agents.Agents
+import dev.sifi11.ditherlauncher.agents.Run
 import dev.sifi11.ditherlauncher.agents.Runs
+import dev.sifi11.ditherlauncher.agents.SlashCommand
+import dev.sifi11.ditherlauncher.agents.SlashCommands
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.Apps
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
@@ -158,11 +164,16 @@ class DitherApp : Application() {
         }
     }
 
+    /** The agent that gets a prompt typed on the home screen. */
+    val currentAgent: AgentSpec?
+        get() = agents.spec(settings.defaultAgent)?.takeIf { agents.installed(it.id) } ?: agents.installedAgents.firstOrNull()
+
     /** An agent's interactive session in a new terminal tab: fresh, seeded with a prompt, or resumed. */
-    fun openAgent(id: String, prompt: String? = null, cwd: String = "${GuestUser.Dither.home}/work", resume: Boolean = false): Int? {
+    fun openAgent(id: String, prompt: String? = null, cwd: String = "${GuestUser.Dither.home}/work", resume: Boolean = false, session: String? = null): Int? {
         val spec = agents.spec(id) ?: return null
         val command = when {
-            resume && spec.resume != null -> spec.resume
+            resume && prompt != null && spec.resumePrompt != null -> AgentCatalog.fill(AgentCatalog.inSession(spec, spec.resumePrompt, session), prompt)
+            resume && spec.resume != null -> AgentCatalog.inSession(spec, spec.resume, session)
             prompt != null && spec.interactivePrompt != null -> AgentCatalog.fill(spec.interactivePrompt, prompt)
             else -> spec.interactive
         }
@@ -170,6 +181,20 @@ class DitherApp : Application() {
         val tab = terminals.open(listOf("/usr/local/lib/dither/run.sh") + command, cwd = cwd, label = spec.name, agentId = id, env = spec.env)
         UiBus.send(UiEvent.ShowTerminal(tab.id))
         return tab.id
+    }
+
+    /** Opens a command that needs the agent's own screen there, in [run]'s conversation if it has one. */
+    fun openCommand(spec: AgentSpec, command: String, run: Run? = null) {
+        val resume = run != null && !run.fresh
+        val cwd = run?.dir ?: "${GuestUser.Dither.home}/work"
+        if (spec.resumePrompt != null) {
+            openAgent(spec.id, command, cwd, resume, run?.session)
+            return
+        }
+        // Not every agent runs a command it's started with, so this one is left to paste.
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Command", command))
+        openAgent(spec.id, null, cwd, resume, run?.session)
+        UiBus.send(UiEvent.Toast("Type or paste $command in ${spec.name}"))
     }
 
     /**
@@ -184,32 +209,79 @@ class DitherApp : Application() {
         UiBus.send(UiEvent.ShowTerminal(tab.id))
     }
 
+    enum class Slash {
+        /** Not a command the launcher handles: give it to the agent. */
+        ForAgent,
+        Handled,
+        /** Couldn't be done now; the user has been told, and what they typed should stay. */
+        Refused,
+    }
+
     /**
-     * A prompt like "/login" or "/login codex", typed where a task would start or continue.
-     * Headless runs can't sign in (Claude answers "/login isn't available in this environment"),
-     * so these open the agent's sign-in, or its interactive screen, in a terminal instead.
-     * [agentId] is the task's agent, or null for the default. Returns false for anything else,
-     * including prompts that merely start with a path such as "/etc/hosts".
+     * Handles a prompt like "/btw why?" or "/login codex", typed where a task would start or
+     * continue. A headless agent refuses the commands that need its screen, forgets a "/model" as
+     * soon as it exits, and can't sign in, so the catalogue says how each one runs instead.
+     * [run] is the open task, or null on the home screen. Anything the catalogue doesn't list goes
+     * to the agent, including prompts that merely start with a path such as "/etc/hosts".
      */
-    fun slashCommand(text: String, agentId: String? = null, cwd: String = "${GuestUser.Dither.home}/work"): Boolean {
-        val match = Regex("""^/([A-Za-z][\w-]*)(?:\s+(.*))?$""", RegexOption.DOT_MATCHES_ALL).matchEntire(text.trim()) ?: return false
-        val word = match.groupValues[1].lowercase()
-        val rest = match.groupValues[2].trim()
-        val named = rest.takeIf { it.isNotEmpty() && ' ' !in it }?.let { agents.find(it) }
-        val agent = named ?: agentId?.let { agents.spec(it) }
-            ?: (settings.defaultAgent.takeIf { agents.installed(it) } ?: agents.installedAgents.firstOrNull()?.id)?.let { agents.spec(it) }
-        when (word) {
-            in loginWords, in logoutWords -> {
-                if (agent == null || !agents.installed(agent.id)) {
-                    UiBus.send(UiEvent.Toast(if (agent == null) "Install an agent first" else "${agent.name} isn't installed"))
-                    return true
-                }
-                if (word in loginWords) signIn(agent.id)
-                else openAgent(agent.id, prompt = "/logout", cwd = cwd)
-                return true
+    fun slashCommand(text: String, run: Run? = null): Slash {
+        val (word, rest) = SlashCommands.split(text) ?: return Slash.ForAgent
+        val own = run?.let { agents.spec(it.agentId) } ?: currentAgent
+        val signingIn = word.lowercase() in loginWords
+        if (signingIn || word.lowercase() in logoutWords) {
+            val agent = rest.takeIf { it.isNotEmpty() && ' ' !in it }?.let { agents.find(it) } ?: own
+            when {
+                agent == null -> UiBus.send(UiEvent.Toast("Install an agent first"))
+                !agents.installed(agent.id) -> UiBus.send(UiEvent.Toast("${agent.name} isn't installed"))
+                signingIn -> signIn(agent.id)
+                else -> openAgent(agent.id, prompt = "/logout", cwd = run?.dir ?: "${GuestUser.Dither.home}/work")
             }
+            return Slash.Handled
         }
-        return false
+        val spec = own ?: return Slash.ForAgent
+        val command = spec.commands.firstOrNull { it.named(word) } ?: return Slash.ForAgent
+        fun refuse(why: String): Slash {
+            UiBus.send(UiEvent.Toast(why))
+            return Slash.Refused
+        }
+        return when (command.run) {
+            SlashCommand.How.Agent -> Slash.ForAgent
+            SlashCommand.How.Side -> when {
+                run == null -> refuse("Open a task to ask about it on the side")
+                rest.isEmpty() -> refuse("Type your question after /$word")
+                runs.aside(run, rest) -> Slash.Handled
+                else -> refuse("${spec.name} has no conversation here yet. Send it a message first.")
+            }
+            SlashCommand.How.New -> {
+                if (run == null) return refuse("Each prompt here already starts a new task")
+                if (run.running) return refuse("${spec.name} is still working")
+                runs.startOver(run)
+                UiBus.send(UiEvent.Toast("Your next message starts a new conversation in this folder"))
+                Slash.Handled
+            }
+            SlashCommand.How.Option -> when {
+                run != null && rest.isNotEmpty() -> {
+                    runs.setOption(run, command.name, rest)
+                    UiBus.send(UiEvent.Toast("/${command.name} $rest, for the rest of this task"))
+                    Slash.Handled
+                }
+                // Agents that understand commands without a screen answer with the current value.
+                run != null && spec.listCommands != null -> Slash.ForAgent
+                else -> terminalCommand(spec, text, run)
+            }
+            SlashCommand.How.SignIn -> Slash.Handled.also { signIn(spec.id) }
+            SlashCommand.How.SignOut, SlashCommand.How.Terminal, SlashCommand.How.Hidden -> terminalCommand(spec, text, run)
+        }
+    }
+
+    private fun terminalCommand(spec: AgentSpec, text: String, run: Run?): Slash {
+        // Two copies of an agent writing to one conversation would lose some of it.
+        if (run?.running == true) {
+            UiBus.send(UiEvent.Toast("${spec.name} is still working. This command opens its own screen, so wait for it or stop it."))
+            return Slash.Refused
+        }
+        openCommand(spec, text.trim(), run)
+        return Slash.Handled
     }
 
     fun cardAction(card: Card) {

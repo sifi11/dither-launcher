@@ -59,6 +59,10 @@ Requires Android 10 or newer, arm64 or x86_64.
 
 Open **Agents**, tap **Install**, then **Sign in**, or type `/login` (or `/login codex`) in the home prompt: the agent's login runs in a terminal and any browser step opens on the phone. A task that fails because its agent isn't signed in offers a **Sign in** button. API keys can instead go in *Settings → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
 
+A task shows the agent's words, thoughts and tool use as they happen: token by token for Claude Code, step by step for Codex and OpenCode, and as plain text for the others. Tap a thought or a tool to open it.
+
+Type `/` in a task or the home prompt for the agent's slash commands, including your own Claude Code skills and project commands. `/btw` asks Claude Code or OpenCode something on the side, even while it works, without adding to the conversation. `/model` sets the model for the rest of the task. Commands that need the agent's own screen, marked with a terminal, open the conversation there.
+
 With *Act without asking* on (the default), tasks run each agent in its own no-prompts mode: the agent can edit files and run commands in Ubuntu without asking. Ubuntu cannot see the phone's own files. Turn it off to have agents answer without acting.
 
 ## The `dither` command
