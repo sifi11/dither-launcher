@@ -2,6 +2,7 @@ package dev.sifi11.ditherlauncher.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -118,8 +119,12 @@ fun Root(app: DitherApp, navigator: Navigator) {
         val showNav = !setup && route in tabs && route != Route.Terminal
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+        // The Apps page lets the wallpaper through. Everything else keeps a solid background.
+        val through = settings.wallpaper && !setup && route == Route.Apps
+        val background by animateColorAsState(if (through) Dither.colors.bg.copy(alpha = settings.wallpaperTint.coerceIn(0f, 1f)) else Dither.colors.bg, tween(160), label = "background")
+
         OverlayScaffold(
-            Modifier.fillMaxSize().background(Dither.colors.bg),
+            Modifier.fillMaxSize().background(background),
             foreground = { blocked ->
                 // Sheets and dialogs cover the nav rather than sit under it.
                 val nav = showNav && !imeVisible && !blocked && !drawer.covering

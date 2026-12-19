@@ -85,6 +85,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             item { SegmentedTabs(modes.map { it.first }, modes.indexOfFirst { it.second == s.modeValue }.coerceAtLeast(0), { s.mode = modes[it].second.name }) }
             item { Toggle("Dithering", "The pixel layer: fades, backdrops and edges in Bayer dots", s.dither > 0f) { s.dither = if (it) 1f else 0f } }
             item { Toggle("Dithered icons", "Draw app icons in one colour through the dither matrix", s.ditheredIcons) { s.ditheredIcons = it } }
+            item { WallpaperSettings(app) }
             item { Toggle("Clock on the home screen", null, s.showClock) { s.showClock = it } }
             item {
                 Toggle("Usage on the home screen", "The agent's 5-hour and weekly limits, or what it has spent on an API key", s.showUsage) {
@@ -236,6 +237,28 @@ private fun updateStatus(u: UpdateState) = when (u) {
 }
 
 private fun formatSize(bytes: Long) = if (bytes <= 0) "unknown size" else "%.1f MB".format(bytes / 1048576.0)
+
+/** The wallpaper behind the Apps page: on or off, which one, and how much of the theme goes over it. */
+@Composable
+fun WallpaperSettings(app: DitherApp) {
+    val s = app.settings
+    val context = LocalContext.current
+    Column {
+        Toggle("Wallpaper on the Apps page", "Show the phone's wallpaper behind your apps and widgets", s.wallpaper) { s.wallpaper = it }
+        ListRow("Choose wallpaper", supporting = "Photos, live wallpapers and whatever else your phone offers", onClick = {
+            runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose wallpaper")) }
+                .onSuccess { s.wallpaper = true }
+                .onFailure { UiBus.send(UiEvent.Toast("No app here can set a wallpaper")) }
+        })
+        if (s.wallpaper) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("No tint" to 0f, "Light tint" to 0.25f, "Medium" to 0.5f, "Strong" to 0.75f).forEach { (name, tint) ->
+                    DitherChip(name, s.wallpaperTint == tint, { s.wallpaperTint = tint })
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun Toggle(title: String, supporting: String?, value: Boolean, onChange: (Boolean) -> Unit) {

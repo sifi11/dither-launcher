@@ -59,6 +59,9 @@ class Settings(context: Context) {
     var pageColumns by int("pageColumns", 4)
     var pageRows by int("pageRows", 5)
     var pageLabels by bool("pageLabels", true)
+    /** Shows the phone's wallpaper behind the Apps page, under this much of the theme's background. */
+    var wallpaper by bool("wallpaper", false)
+    var wallpaperTint by float("wallpaperTint", 0.5f)
 
     val paletteValue get() = runCatching { DitherPalette.valueOf(palette) }.getOrDefault(DitherPalette.SLATE)
     val modeValue get() = runCatching { ThemeMode.valueOf(mode) }.getOrDefault(ThemeMode.SYSTEM)
