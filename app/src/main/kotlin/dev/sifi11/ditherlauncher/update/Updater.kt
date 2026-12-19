@@ -1,0 +1,235 @@
+package dev.sifi11.ditherlauncher.update
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.content.pm.Signature
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import dev.sifi11.ditherlauncher.BuildConfig
+import dev.sifi11.ditherlauncher.Notifier
+import dev.sifi11.ditherlauncher.data.Settings
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** Where the in-app updater is, for the Settings screen to show. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val version: String, val notes: String, val apkUrl: String, val size: Long) : UpdateState
+    data class Downloading(val version: String, val fraction: Float) : UpdateState
+    data class ReadyToInstall(val version: String) : UpdateState
+    /** Android asked the user to allow installs from Dither; they come back and tap Install again. */
+    data object NeedsPermission : UpdateState
+    data object Installing : UpdateState
+    data class Failed(val message: String) : UpdateState
+}
+
+/** True when release tag [tag] (like "v0.10.0") is a higher X.Y.Z than [current]. Unparseable tags are never newer. */
+fun isNewer(tag: String, current: String): Boolean {
+    fun parse(v: String): List<Int>? {
+        val parts = v.trim().removePrefix("v").removePrefix("V").substringBefore('-').substringBefore('+').split('.')
+        if (parts.isEmpty() || parts.size > 4) return null
+        return parts.map { it.toIntOrNull()?.takeIf { n -> n >= 0 } ?: return null }
+    }
+    val a = parse(tag) ?: return false
+    val b = parse(current) ?: return false
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val x = a.getOrElse(i) { 0 }
+        val y = b.getOrElse(i) { 0 }
+        if (x != y) return x > y
+    }
+    return false
+}
+
+/** Checks GitHub Releases for a newer APK, downloads it, verifies its signature and installs it with PackageInstaller. */
+class Updater(private val context: Context, private val settings: Settings, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val state: StateFlow<UpdateState> = _state
+
+    private val dir = File(context.cacheDir, "updates")
+    private var available: UpdateState.Available? = null
+    private var apk: File? = null
+
+    init {
+        dir.deleteRecursively()
+    }
+
+    /** Looks for a newer release. Unless [force], runs at most every 12 hours and stays quiet on network errors. */
+    fun check(force: Boolean) {
+        if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading) return
+        if (!force && System.currentTimeMillis() - settings.lastUpdateCheck < CHECK_INTERVAL) return
+        val before = _state.value
+        _state.value = UpdateState.Checking
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { fetch() }
+                settings.lastUpdateCheck = System.currentTimeMillis()
+                if (found == null) {
+                    _state.value = UpdateState.UpToDate
+                } else {
+                    available = found
+                    _state.value = found
+                    Notifier.updateAvailable(context, found.version)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.value = if (force) UpdateState.Failed("Couldn't check for updates: ${e.message ?: e.javaClass.simpleName}") else before
+            }
+        }
+    }
+
+    private fun fetch(): UpdateState.Available? {
+        val connection = (URL(LATEST).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        try {
+            if (connection.responseCode != 200) throw IOException("GitHub answered ${connection.responseCode}")
+            val release = JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })
+            if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
+            val tag = release.optString("tag_name")
+            if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null
+            val assets = release.optJSONArray("assets") ?: return null
+            for (i in 0 until assets.length()) {
+                val asset = assets.getJSONObject(i)
+                if (asset.optString("name").endsWith(".apk")) {
+                    return UpdateState.Available(tag.removePrefix("v"), release.optString("body"), asset.getString("browser_download_url"), asset.optLong("size"))
+                }
+            }
+            return null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Downloads the release APK to the cache, then checks it is a genuine update of this app. */
+    fun download() {
+        val update = available ?: return
+        if (_state.value is UpdateState.Downloading) return
+        _state.value = UpdateState.Downloading(update.version, 0f)
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    dir.mkdirs()
+                    val target = File(dir, "dither-launcher-${update.version}.apk")
+                    val connection = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20_000
+                        readTimeout = 30_000
+                    }
+                    try {
+                        connection.inputStream.use { input ->
+                            val total = connection.contentLengthLong.takeIf { it > 0 } ?: update.size
+                            target.outputStream().use { out ->
+                                val buffer = ByteArray(64 * 1024)
+                                var done = 0L
+                                var shown = 0f
+                                while (true) {
+                                    ensureActive()
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                    done += n
+                                    val fraction = if (total > 0) (done.toFloat() / total).coerceAtMost(1f) else 0f
+                                    if (fraction - shown >= 0.01f) {
+                                        shown = fraction
+                                        _state.value = UpdateState.Downloading(update.version, fraction)
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                    verify(target)?.let { target.delete(); throw IOException(it) }
+                    target
+                }
+                apk = file
+                _state.value = UpdateState.ReadyToInstall(update.version)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.value = UpdateState.Failed(e.message ?: "The download failed.")
+            }
+        }
+    }
+
+    /** Returns why [file] must not be installed over this app, or null when it is fine. */
+    @Suppress("DEPRECATION")
+    private fun verify(file: File): String? {
+        val pm = context.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = pm.getPackageArchiveInfo(file.path, flags) ?: return "The downloaded file isn't a valid app."
+        if (archive.packageName != context.packageName) return "The downloaded update is for a different app (${archive.packageName})."
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        if (archive.longVersionCode <= installed.longVersionCode) return "The downloaded update isn't newer than the installed app."
+        val theirs = certs(archive)
+        val ours = certs(installed)
+        if (theirs.isEmpty() || ours.isEmpty() || theirs.intersect(ours).isEmpty()) {
+            return "This update is signed differently from the installed app, so Android would refuse it. Debug builds can't update from releases; install the release build instead."
+        }
+        return null
+    }
+
+    private fun certs(info: android.content.pm.PackageInfo): Set<Signature> {
+        val signing = info.signingInfo ?: return emptySet()
+        return (if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory).orEmpty().toSet()
+    }
+
+    /** Installs the downloaded APK, first sending the user to allow installs from Dither if needed. */
+    fun install() {
+        val file = apk?.takeIf { it.exists() } ?: return
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            _state.value = UpdateState.NeedsPermission
+            return
+        }
+        _state.value = UpdateState.Installing
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val installer = context.packageManager.packageInstaller
+                    val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                        setAppPackageName(context.packageName)
+                        if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
+                    val id = installer.createSession(params)
+                    installer.openSession(id).use { session ->
+                        file.inputStream().use { input -> session.openWrite("update.apk", 0, file.length()).use { out -> input.copyTo(out); session.fsync(out) } }
+                        // The result goes to UpdateReceiver. The intent must be mutable so the system can add the status extras.
+                        val intent = Intent(context, UpdateReceiver::class.java).setPackage(context.packageName)
+                        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                        session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                _state.value = UpdateState.Failed("Couldn't start the install: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** Called by [UpdateReceiver] when the system reports the install failed. */
+    fun installFailed(message: String) {
+        _state.value = UpdateState.Failed(message)
+    }
+
+    private companion object {
+        const val LATEST = "https://api.github.com/repos/sifi11/dither-launcher/releases/latest"
+        const val CHECK_INTERVAL = 12L * 60 * 60 * 1000
+    }
+}

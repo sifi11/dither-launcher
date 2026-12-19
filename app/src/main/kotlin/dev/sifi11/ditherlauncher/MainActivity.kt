@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
                     navigator.push(Route.Task(app.runs.start(agent, text).id))
                 }
             }
+            intent.getStringExtra(EXTRA_ROUTE) == "settings" -> navigator.push(Route.Settings)
             intent.getStringExtra(EXTRA_ROUTE)?.startsWith("run:") == true ->
                 navigator.push(Route.Task(intent.getStringExtra(EXTRA_ROUTE)!!.removePrefix("run:")))
             // Pressing Home while already home goes back to the top of the home screen.

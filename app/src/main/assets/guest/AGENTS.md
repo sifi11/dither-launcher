@@ -21,7 +21,7 @@ This is Ubuntu 24.04 running under proot inside an Android home-screen app, on t
 | `dither card <id> --title T [--body B] [--progress 0.4] [--button Label --url U\|--run CMD\|--prompt P]` | Puts a card on the home screen, or updates it. `dither card <id> --remove` takes it away. Cards are how you build the user a widget. |
 | `dither open <app name or package>` | Opens an Android or Linux app. `dither apps [query]` lists them. |
 | `dither url <url>` | Opens a link on the phone (also what `xdg-open` and `$BROWSER` do here). Sign-in pages for CLIs open this way. |
-| `dither gui <command...>` | Starts a Linux GUI program on the launcher's display and shows it. Plain `DISPLAY=:1 program &` works too. |
+| `dither gui <command...>` | Starts a Linux GUI program and shows it. Each Linux app opens as its own app on the phone, with its own card in Recents. Plain `DISPLAY=:1 program &` works too: its window gets its own app as well. |
 | `dither term [command...]` | Opens a terminal tab, optionally running a command. |
 | `dither copy [text]` | Puts text (or stdin) on the phone's clipboard. |
 | `dither share <file>` | Opens Android's share sheet for a file. |
@@ -33,7 +33,7 @@ If `dither` answers that control is off, the user has turned it off in Settings;
 
 ## Showing things
 
-- GUI apps appear on the launcher's Linux display (`DISPLAY=:1`, X11, one full-screen window at a time).
+- GUI apps draw on the launcher's Linux display (`DISPLAY=:1`, X11). Every app window opens as an app of its own on the phone, full screen; dialogs stay with their window. Closing the window closes that app, and swiping the app away in Recents closes the window.
 - A web app you serve on localhost can be opened with `dither url http://localhost:PORT`.
 
 See also: ~/.agents/NOTES.md (the user's own notes, if present).

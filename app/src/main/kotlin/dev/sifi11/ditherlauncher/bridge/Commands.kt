@@ -224,8 +224,8 @@ class Commands(private val app: DitherApp) {
 
     private fun gui(args: List<String>, cwd: String): BridgeReply {
         if (args.isEmpty()) return usage("dither gui <command...>")
-        main.post { app.display.launch(args, cwd) }
-        return ok("Starting ${args.first()} on the Linux display")
+        main.post { app.openGui(args, cwd, label = args.first().substringAfterLast('/')) }
+        return ok(if (app.settings.linuxAppWindows) "Opening ${args.first()} in its own window" else "Starting ${args.first()} on the Linux display")
     }
 
     private fun term(args: List<String>, cwd: String): BridgeReply {
@@ -291,7 +291,7 @@ class Commands(private val app: DitherApp) {
               share <file>                    share a file through Android
               theme [--palette P] [--mode M] [--dither 0..1]
                                               read or change the launcher's look
-              gui <command...>                run a Linux GUI app on the display and show it
+              gui <command...>                run a Linux GUI app in its own window and show it
               term [command...]               open a terminal tab
               ask <agent> <prompt> [--wait] [--here]
                                               give a task to an agent (--here: in this folder)

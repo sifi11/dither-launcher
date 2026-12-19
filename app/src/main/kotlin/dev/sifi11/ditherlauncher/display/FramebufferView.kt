@@ -66,6 +66,14 @@ class FramebufferView(context: Context, private val display: Display) : View(con
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        claim()
+    }
+
+    /**
+     * Makes this the view the display draws into and sizes the display to it. Each Linux app's
+     * window has its own view, and the one on screen claims the display when it comes forward.
+     */
+    fun claim() {
         display.sink = this
         display.client?.let { c ->
             val fb = c.framebuffer
@@ -73,6 +81,7 @@ class FramebufferView(context: Context, private val display: Display) : View(con
             onDamage(0, 0, fb.width, fb.height)
             onFrameEnd()
         }
+        requestRemoteSize()
     }
 
     override fun onDetachedFromWindow() {
@@ -85,7 +94,7 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     }
 
     private fun requestRemoteSize() {
-        if (width == 0 || height == 0) return
+        if (width == 0 || height == 0 || display.sink !== this) return
         // X likes even sizes; some apps misbehave on odd widths.
         val w = ((width / scale).roundToInt() and 1.inv()).coerceAtLeast(320)
         val h = ((height / scale).roundToInt() and 1.inv()).coerceAtLeast(240)

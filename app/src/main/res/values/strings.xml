@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Dither Launcher</string>
+    <string name="linux_app">Linux app</string>
 </resources>
