@@ -87,7 +87,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             item { Toggle("Dithered icons", "Draw app icons in one colour through the dither matrix", s.ditheredIcons) { s.ditheredIcons = it } }
             item { Toggle("Clock on the home screen", null, s.showClock) { s.showClock = it } }
             item {
-                Toggle("Usage on the home screen", "How much of the agent's plan is used, or what it has spent on an API key", s.showUsage) {
+                Toggle("Usage on the home screen", "The agent's 5-hour and weekly limits, or what it has spent on an API key", s.showUsage) {
                     s.showUsage = it
                     app.refreshUsage()
                 }

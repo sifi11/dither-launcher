@@ -242,7 +242,7 @@ private fun Header(app: DitherApp, navigator: Navigator, onUsage: () -> Unit) {
             style = Dither.type.small,
             color = colors.textSecondary,
         )
-        if (app.settings.showUsage) UsageLine(app, onUsage)
+        if (app.settings.showUsage) HomeUsage(app, onUsage)
     }
 }
 

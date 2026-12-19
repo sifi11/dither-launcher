@@ -95,7 +95,7 @@ fun AgentsScreen(app: DitherApp, navigator: Navigator) {
                 items(app.agents.catalog, key = { it.id }) { spec ->
                     Column {
                         AgentRow(app, spec) { open = spec }
-                        if (app.agents.status[spec.id] is AgentStatus.Installed) UsageLimits(app, spec) { open = spec }
+                        if (app.agents.status[spec.id] is AgentStatus.Installed) AgentUsage(app, spec) { open = spec }
                     }
                 }
             }
