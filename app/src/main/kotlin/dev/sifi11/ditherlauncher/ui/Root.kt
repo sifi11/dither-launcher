@@ -122,7 +122,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
             Modifier.fillMaxSize().background(Dither.colors.bg),
             foreground = { blocked ->
                 // Sheets and dialogs cover the nav rather than sit under it.
-                val nav = showNav && !imeVisible && !blocked && drawer.progress < 1f
+                val nav = showNav && !imeVisible && !blocked && !drawer.covering
                 Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (nav) 12.dp else 0.dp)) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
                     if (nav) Box(

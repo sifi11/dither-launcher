@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,7 +102,8 @@ private data class Held(val from: Int, val key: String, val start: Offset, val a
 fun AppsScreen(app: DitherApp, drawer: DrawerState) {
     val columns = app.settings.pageColumns.coerceIn(3, 6)
     val grid = rememberLazyGridState()
-    val cells = app.pageCells()
+    // Derived, so dragging an app doesn't sort every app again with each move of the finger.
+    val cells by remember { derivedStateOf { app.pageCells() } }
     var held by remember { mutableStateOf<Held?>(null) }
     var menu by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +63,9 @@ class DrawerState(private val scope: CoroutineScope) {
     private val pull = Animatable(0f)
     var height = 1f
     val progress get() = pull.value
-    val visible get() = pull.value > 0f || pull.targetValue > 0f
+    // Derived, so a pull redraws the drawer each frame without recomposing what's in it.
+    val visible by derivedStateOf { pull.value > 0f || pull.targetValue > 0f }
+    val covering by derivedStateOf { pull.value >= 1f }
 
     fun drag(dy: Float) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo((pull.value - dy / height).coerceIn(0f, 1f)) }
@@ -146,7 +149,7 @@ private fun DrawerContent(app: DitherApp, navigator: Navigator, drawer: DrawerSt
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableIntStateOf(0) }
     val grid = rememberLazyGridState()
-    val apps = app.apps.byName(app.settings.list(app.settings.hidden).toSet())
+    val apps by remember { derivedStateOf { app.apps.byName(app.settings.list(app.settings.hidden).toSet()) } }
     val shown = (if (query.isBlank()) apps else app.apps.search(query)).filter {
         when (filter) {
             1 -> it is AppEntry.Android
