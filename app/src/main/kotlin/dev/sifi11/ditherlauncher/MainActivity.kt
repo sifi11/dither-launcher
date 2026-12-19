@@ -1,10 +1,14 @@
 package dev.sifi11.ditherlauncher
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import dev.sifi11.ditherlauncher.ui.Navigator
 import dev.sifi11.ditherlauncher.ui.Root
@@ -17,7 +21,35 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handle(intent, fresh = true)
-        setContent { Root(DitherApp.instance, remember { navigator }) }
+        setContent {
+            val wallpaper = DitherApp.instance.settings.wallpaper
+            LaunchedEffect(wallpaper) { showWallpaper(wallpaper) }
+            Root(DitherApp.instance, remember { navigator })
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        DitherApp.instance.widgets.start()
+    }
+
+    override fun onStop() {
+        DitherApp.instance.widgets.stop()
+        super.onStop()
+    }
+
+    // Android starts a widget's setup screen itself and only answers here, not through a result launcher.
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (DitherApp.instance.widgets.onResult(this, requestCode, resultCode)) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /** Puts the phone's wallpaper behind the window. Screens draw over it, except where the Apps page lets it through. */
+    private fun showWallpaper(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        window.setBackgroundDrawable(ColorDrawable(if (on) Color.TRANSPARENT else getColor(R.color.icon_bg)))
     }
 
     override fun onNewIntent(intent: Intent) {

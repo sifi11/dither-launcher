@@ -2,6 +2,7 @@ package dev.sifi11.ditherlauncher
 
 import dev.sifi11.ditherlauncher.apps.AppGroup
 import dev.sifi11.ditherlauncher.apps.AppPage
+import dev.sifi11.ditherlauncher.apps.AppWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -87,6 +88,63 @@ class AppPageTest {
         assertEquals(listOf(AppGroup("Games", listOf("mc", "gd", "x")).cell, ""), AppPage.join(cells, 0, "x"))
         assertEquals(cells, AppPage.join(cells, 1, "mc"))
         assertNull(AppGroup.of("android:com.example/.Main"))
+    }
+
+    // Widgets below are on pages of 4 by 3.
+    private val clock = AppWidget(7, 2, 2)
+
+    @Test fun aWidgetCoversItsCellsAndSurvivesSaving() {
+        val cells = AppPage.addWidget(listOf("a"), clock, 1, 4, 3)
+        assertEquals(listOf("a", clock.cell, clock.cover, "", "", clock.cover, clock.cover), trim(cells))
+        assertEquals(trim(cells), AppPage.parse(AppPage.format(cells)))
+        assertEquals(clock, AppWidget.of(cells[1]))
+        assertEquals(setOf(7), AppPage.widgets(cells))
+        assertEquals(1, AppPage.start(cells, 6))
+        assertEquals(emptyList<String>(), AppPage.apps(cells[1]) + AppPage.apps(cells[2]))
+        // Apps go around it, and can't be dropped on it.
+        assertEquals("x", AppPage.put(cells, "x", 1)[3])
+        assertFalse(AppPage.groups(cells, 0, 1))
+        assertEquals(cells, AppPage.move(cells, 0, 6))
+        assertEquals(listOf("a"), trim(AppPage.clear(cells, 6)))
+    }
+
+    @Test fun aWidgetStaysInsideThePage() {
+        assertEquals(listOf(6, 7, 10, 11), AppPage.area(clock, 11, 4, 3))
+        assertEquals(listOf(18, 19, 22, 23), AppPage.area(clock, 23, 4, 3))
+        assertEquals(12, AppPage.area(AppWidget(1, 9, 9), 5, 4, 3).size)
+    }
+
+    @Test fun aNewWidgetLooksForRoom() {
+        val full = List(12) { "a$it" }
+        assertEquals(12, AppPage.addWidget(full, clock, 3, 4, 3).indexOf(clock.cell))
+        val two = AppPage.addWidget(AppPage.addWidget(emptyList(), clock, 0, 4, 3), AppWidget(8, 2, 2), 0, 4, 3)
+        assertEquals(AppWidget(8, 2, 2), AppWidget.of(two[2]))
+    }
+
+    @Test fun movingOrResizingAWidgetMovesAppsButNotWidgets() {
+        val cells = AppPage.setWidget(listOf("", "", "a", "b"), clock, 0, 4, 3)!!
+        val moved = AppPage.setWidget(cells, clock, 2, 4, 3)!!
+        assertEquals(listOf("a", "b", clock.cell, clock.cover, "", "", clock.cover, clock.cover), trim(moved))
+        val wide = AppPage.setWidget(cells, clock.copy(columns = 4), 0, 4, 3)!!
+        assertEquals(listOf("a", "b"), wide.subList(8, 10))
+        val two = AppPage.addWidget(cells, AppWidget(8, 1, 1), 8, 4, 3)
+        assertNull(AppPage.setWidget(two, clock.copy(rows = 3), 0, 4, 3))
+    }
+
+    @Test fun changingTheGridKeepsWidgetsWholeAndLosesNothing() {
+        var cells = AppPage.setWidget(listOf("a", "b", "c", "d", "e"), clock, 2, 4, 3)!!
+        cells = AppPage.addWidget(cells, AppWidget(8, 4, 1), 8, 4, 3)
+        for (columns in 1..6) for (rows in 1..7) {
+            val after = AppPage.reflow(cells, 4, 3, columns, rows)
+            assertEquals(setOf("a", "b", "c", "d", "e"), after.flatMap { AppPage.apps(it) }.toSet())
+            assertEquals(setOf(7, 8), AppPage.widgets(after))
+            after.forEachIndexed { i, cell ->
+                val widget = AppWidget.of(cell) ?: return@forEachIndexed
+                val area = AppPage.area(widget, i, columns, rows)
+                assertEquals(i, area.first())
+                assertEquals(area, after.indices.filter { AppWidget.idOf(after[it]) == widget.id })
+            }
+        }
     }
 
     private fun trim(cells: List<String>) = cells.dropLastWhile { it.isEmpty() }
