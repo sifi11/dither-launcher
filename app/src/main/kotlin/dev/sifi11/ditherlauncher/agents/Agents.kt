@@ -63,6 +63,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
         if (!installed(spec.id) || key in found || !asking.add(key)) return
         scope.launch {
             try {
+                linux.paths.host(cwd).mkdirs()
                 val result = linux.guest.run(
                     listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", script), cwd = cwd, env = spec.env + mapOf("CI" to "1", "NO_COLOR" to "1"),
                     keep = 2 * 1024 * 1024,

@@ -94,7 +94,7 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
     }
     LaunchedEffect(run.turns.size) { following = true }
     LaunchedEffect(run.turns.size, run.live, run.running, following) {
-        if (following && !dragged && list.canScrollForward) list.scrollToItem(run.turns.size)
+        if (following && !dragged) list.scrollToItem(run.turns.size)
     }
     fun send(text: String) {
         when (app.slashCommand(text, run)) {
