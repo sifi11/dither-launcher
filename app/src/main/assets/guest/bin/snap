@@ -713,6 +713,14 @@ def slot_read_paths(pmeta, provider, content):
     return []
 
 
+def only_empty_dirs(path):
+    """True for a directory tree with no files or links in it, like the mount points snaps ship."""
+    for dp, dirs, files in os.walk(path):
+        if files or any(os.path.islink(os.path.join(dp, d)) for d in dirs):
+            return False
+    return True
+
+
 def link_content(name):
     """Point each content-plug target at its default provider's exported dirs."""
     st = load_state(name)
@@ -731,12 +739,14 @@ def link_content(name):
         reads = [r for r in slot_read_paths(pmeta, prov, plug.get("content") or pname)
                  if os.path.exists(r)]  # e.g. $SNAP_DATA sources only exist with snapd daemons
         target = expand_snap(str(target), name, st["revision"])
+        # snapd mounts over the target, which snaps often ship holding empty mount points for
+        # their layouts (chromium's $SNAP/gnome-platform/usr/...); a link has to replace those.
         if not reads or not (not os.path.lexists(target) or
-                             (os.path.isdir(target) and not os.path.islink(target) and not os.listdir(target))):
+                             (os.path.isdir(target) and not os.path.islink(target) and only_empty_dirs(target))):
             continue
         try:
             if os.path.isdir(target) and not os.path.islink(target):
-                os.rmdir(target)
+                shutil.rmtree(target)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             if len(reads) == 1:
                 os.symlink(reads[0], target)
@@ -840,6 +850,27 @@ def finish_install(name, rev, info, old, ctx):
     return st
 
 
+def host_series():
+    """The Ubuntu release snaps run on here, as a number like 24 for 24.04."""
+    try:
+        for line in open("/etc/os-release"):
+            if line.startswith("VERSION_ID="):
+                return int(line.split("=", 1)[1].strip().strip('"').split(".")[0])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def check_base(name, base):
+    """Snaps run on this Ubuntu's own libraries, so a snap built on a newer base can't start."""
+    m = re.match(r"^core(\d+)$", str(base or ""))
+    series = host_series()
+    if m and series and int(m.group(1)) > series:
+        raise SnapError('snap "%s" is built on %s (Ubuntu %s.04), newer than this Ubuntu %d.04, and '
+                        "can't run here: snaps use the system's own libraries without snapd. "
+                        "Look for a deb of it instead." % (name, base, m.group(1), series))
+
+
 def install_one(name, channel, ctx, as_dep=False):
     old = load_state(name)
     if as_dep and old:
@@ -850,6 +881,7 @@ def install_one(name, channel, ctx, as_dep=False):
     try:
         info = store_info(name)
         entry = pick_entry(info, name, channel)
+        check_base(name, entry.get("base"))
         rev = str(entry["revision"])
         if old and old["revision"] == rev and os.path.isdir("%s/%s/%s" % (SNAP_ROOT, name, rev)):
             if not ctx.get("quiet"):
@@ -1128,6 +1160,10 @@ def cmd_run(argv):
         raise SnapError('snap "%s" has no app "%s"' % (name, appname))
     rev = st["revision"]
     root = "%s/%s/%s" % (SNAP_ROOT, name, rev)
+    # Snaps installed before a provider was, or by an older version of this tool, get their
+    # content links here; it changes nothing once they're in place.
+    if os.access(root, os.W_OK):
+        link_content(name)
     meta = read_snap_yaml(root)
     app = meta["apps"][appname] or {}
     home = os.environ.get("HOME") or pwd_home()

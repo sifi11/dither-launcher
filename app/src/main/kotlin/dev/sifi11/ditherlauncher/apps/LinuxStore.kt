@@ -49,6 +49,22 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
             apt-get install -y firefox
             """
         },
+        // Ubuntu's chromium-browser is a stub for the snap, and that snap now needs Ubuntu 26.04's
+        // libraries. xtradeb builds Chromium for 24.04 (arm64 and amd64); only Chromium is taken from there.
+        apt("chromium", "Chromium", "The open-source browser Chrome is built on; runs without its sandbox here", LinuxKind.Gui, "/usr/bin/chromium") {
+            """
+            install -d -m 0755 /etc/apt/keyrings
+            curl -fsSL 'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x5301FA4FD93244FBC6F6149982BB6851C64F6880' | gpg --dearmor --yes -o /etc/apt/keyrings/xtradeb.gpg
+            echo "deb [signed-by=/etc/apt/keyrings/xtradeb.gpg] https://ppa.launchpadcontent.net/xtradeb/apps/ubuntu noble main" >/etc/apt/sources.list.d/xtradeb-apps.list
+            printf 'Package: *\nPin: release o=LP-PPA-xtradeb-apps\nPin-Priority: 100\n\nPackage: chromium chromium-*\nPin: release o=LP-PPA-xtradeb-apps\nPin-Priority: 1000\n' >/etc/apt/preferences.d/xtradeb-chromium
+            apt-get update
+            apt-get install -y chromium
+            # proot has no user namespaces for Chromium's sandbox. The first-run window is wider
+            # than a phone held upright, so it goes too.
+            install -d /etc/chromium.d
+            echo 'export CHROMIUM_FLAGS="${'$'}CHROMIUM_FLAGS --no-sandbox --no-first-run"' >/etc/chromium.d/dither
+            """
+        },
         apt("code", "Visual Studio Code", "Microsoft's editor; runs without its sandbox here", LinuxKind.Gui, "/usr/bin/code") {
             """
             install -d -m 0755 /etc/apt/keyrings
@@ -93,8 +109,18 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
 
     fun install(pkg: LinuxPackage) = run(pkg.id, pkg.name, pkg.script)
 
+    /**
+     * The catalogue entry to use for an archive package: Ubuntu's firefox and chromium-browser
+     * are stubs for snaps, which the catalogue installs from their makers' own archives instead.
+     */
+    private fun curated(name: String): LinuxPackage? =
+        catalog.firstOrNull { it.id == (aliases[name] ?: name) }?.takeIf { it.script != "apt-get install -y ${it.id}" }
+
     /** Any package from Ubuntu's archive, by name. */
-    fun installApt(name: String) = aptName(name)?.let { run(it, it, "apt-get install -y $it") }
+    fun installApt(name: String) {
+        curated(name)?.let { return install(it) }
+        aptName(name)?.let { run(it, it, "apt-get install -y $it") }
+    }
 
     /**
      * A snap from the Snap Store. There's no snapd under proot: Ubuntu's `snap` here is the launcher's
@@ -111,8 +137,11 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
     fun snapInstalled(name: String) = fs.exists("/snap/$name/current/meta/snap.yaml")
 
     /** Status of a search result, which unlike the catalogue isn't kept up to date by [refresh]. */
-    fun aptStatus(name: String): PackageStatus = status[name]?.takeIf { it !is PackageStatus.Absent }
-        ?: if (aptInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
+    fun aptStatus(name: String): PackageStatus {
+        curated(name)?.let { pkg -> return status[pkg.id] ?: if (fs.exists(pkg.check)) PackageStatus.Installed else PackageStatus.Absent }
+        return status[name]?.takeIf { it !is PackageStatus.Absent }
+            ?: if (aptInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
+    }
 
     fun snapStatus(name: String): PackageStatus = status[snapKey(name)]?.takeIf { it !is PackageStatus.Absent }
         ?: if (snapInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
@@ -152,7 +181,12 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
      * How to open what a package installed: the program's own entry in the app drawer when it has a
      * .desktop file, else its command in a terminal tab. Null if it installed nothing to run.
      */
-    suspend fun launchTarget(name: String, snap: Boolean): LaunchTarget? = withContext(Dispatchers.IO) {
+    suspend fun launchTarget(name: String, snap: Boolean): LaunchTarget? {
+        if (!snap) curated(name)?.let { return launchTarget(it) }
+        return packageTarget(name, snap)
+    }
+
+    private suspend fun packageTarget(name: String, snap: Boolean): LaunchTarget? = withContext(Dispatchers.IO) {
         val files = if (snap) {
             val desktop = fs.resolve("/var/lib/snapd/desktop/applications")?.listFiles()
                 ?.filter { it.name.startsWith("${name}_") && it.name.endsWith(".desktop") }?.map { "/var/lib/snapd/desktop/applications/${it.name}" }.orEmpty()
@@ -168,7 +202,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
 
     /** The launch target for a catalogue entry: its desktop entry, or the program [LinuxPackage.check] names. */
     suspend fun launchTarget(pkg: LinuxPackage): LaunchTarget? =
-        launchTarget(pkg.id, snap = false)
+        packageTarget(pkg.id, snap = false)
             ?: withContext(Dispatchers.Main) { apps.linuxApps.firstOrNull { it.label.contains(pkg.name, true) } }?.let { LaunchTarget.App(it) }
             ?: pkg.check.takeIf { fs.exists(it) && "/bin/" in it }?.let {
                 when (pkg.kind) {
@@ -207,6 +241,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
     fun snapKey(name: String) = "snap:$name"
 
     private val arches = listOf("arm64", "amd64", "all")
+    private val aliases = mapOf("chromium-browser" to "chromium")
     private val binDirs = listOf("/usr/bin/", "/usr/games/", "/bin/", "/usr/sbin/", "/snap/bin/")
 
     suspend fun search(query: String): List<Pair<String, String>> {

@@ -119,7 +119,7 @@ Release builds are signed when `DITHER_KEYSTORE` (a PKCS#12 file) and `DITHER_KE
 ## Limits
 
 - No systemd, Docker, Flatpak, FUSE or kernel modules: proot is not a VM.
-- Snaps work without snapd: Ubuntu's `snap` is the launcher's own, which unpacks each snap (and its base and content snaps) under `/snap` and runs it unconfined. Services don't start on their own, and interfaces aren't enforced.
+- Snaps work without snapd: Ubuntu's `snap` is the launcher's own, which unpacks each snap (and its base and content snaps) under `/snap` and runs it unconfined. Services don't start on their own, and interfaces aren't enforced. Snaps run on Ubuntu 24.04's own libraries, so ones built on a newer base (like Chromium's, on core26) can't run, and `snap install` says so. Chromium comes from the store as a deb instead.
 - Programs run more slowly than natively, most of all ones that start many processes (`apt`, `npm install`).
 - `xterm` cannot get a terminal under proot; use the launcher's terminal (TUI apps open there) instead.
 - No GPU acceleration on the Linux display.
