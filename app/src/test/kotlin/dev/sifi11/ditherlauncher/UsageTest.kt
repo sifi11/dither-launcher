@@ -31,9 +31,17 @@ class UsageTest {
         )!!
         assertEquals(Billing.Plan, report.billing)
         assertEquals(
-            listOf(UsageLimit("Session", 5, at("2026-12-19T22:50:00Z")), UsageLimit("Week", 50, at("2026-12-21T19:00:00Z"))),
+            listOf(UsageLimit("5 hours", 5, at("2026-12-19T22:50:00Z")), UsageLimit("Week", 50, at("2026-12-21T19:00:00Z"))),
             report.limits,
         )
+    }
+
+    @Test fun mainLimitsAreTheFiveHourAndWeeklyOnes() {
+        val five = UsageLimit("5 hours", 23)
+        val week = UsageLimit("Week", 51)
+        assertEquals(listOf(five, week), UsageReport(Billing.Plan, limits = listOf(UsageLimit("Week, Opus", 80), week, five)).mainLimits)
+        assertEquals(listOf(week), UsageReport(Billing.Plan, limits = listOf(week)).mainLimits)
+        assertEquals(emptyList<UsageLimit>(), UsageReport(Billing.PayAsYouGo).mainLimits)
     }
 
     @Test fun claudeApiKey() {

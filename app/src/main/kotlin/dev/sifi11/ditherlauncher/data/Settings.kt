@@ -54,9 +54,8 @@ class Settings(context: Context) {
     var dock by string("dock", "")
     var hidden by string("hidden", "")
 
-    /** The Apps page as the user arranged it, in [dev.sifi11.ditherlauncher.apps.AppPage]'s format. Until [pageArranged], it lists every app by name. */
+    /** The Apps page as the user arranged it, in [dev.sifi11.ditherlauncher.apps.AppPage]'s format. Empty until apps are added. */
     var page by string("page", "")
-    var pageArranged by bool("pageArranged", false)
     var pageColumns by int("pageColumns", 4)
     var pageLabels by bool("pageLabels", true)
 

@@ -92,7 +92,12 @@ fun AgentsScreen(app: DitherApp, navigator: Navigator) {
         }
         if (tab == 0) {
             LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = NavClearance + 16.dp)) {
-                items(app.agents.catalog, key = { it.id }) { spec -> AgentRow(app, spec) { open = spec } }
+                items(app.agents.catalog, key = { it.id }) { spec ->
+                    Column {
+                        AgentRow(app, spec) { open = spec }
+                        if (app.agents.status[spec.id] is AgentStatus.Installed) UsageLimits(app, spec) { open = spec }
+                    }
+                }
             }
         } else {
             LinuxApps(app)

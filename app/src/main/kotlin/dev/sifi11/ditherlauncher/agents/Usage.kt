@@ -15,10 +15,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** How to ask an agent what its account has used: a script, and which reader in [UsageReport] knows its output. */
-class UsageSpec(val format: String, val script: String, val billingUrl: String?)
+class UsageSpec(val format: String, val script: String, val billingUrl: String?) {
+    /** Whether the agent can say how much of a plan is used. OpenCode only counts spending. */
+    val knowsLimits get() = format != "opencode"
+}
 
 /** One limit of a plan, such as "Week", and how much of it is gone. */
-data class UsageLimit(val label: String, val percent: Int, val resetsAt: Long? = null)
+data class UsageLimit(val label: String, val percent: Int, val resetsAt: Long? = null) {
+    companion object {
+        const val FIVE_HOURS = "5 hours"
+        const val WEEK = "Week"
+    }
+}
 
 /** What an agent's account has used. A plan has [limits]; an API key has only what was spent. */
 data class UsageReport(
@@ -29,6 +37,9 @@ data class UsageReport(
     val spentToday: Double? = null,
     val spentMonth: Double? = null,
 ) {
+    /** The plan's 5-hour and weekly limits, whichever of them it has. Limits for a single model aren't among them. */
+    val mainLimits get() = listOf(UsageLimit.FIVE_HOURS, UsageLimit.WEEK).mapNotNull { label -> limits.firstOrNull { it.label == label } }
+
     enum class Billing { Plan, PayAsYouGo }
 
     companion object {
@@ -52,8 +63,9 @@ data class UsageReport(
             val limits = events.firstNotNullOfOrNull { it.optJSONObject("usage_report")?.optJSONObject("rate_limits") } ?: return null
             val windows = limits.optJSONArray("limits").objects().filter { it.has("percent") && !it.isNull("percent") }.map { l ->
                 val label = when (l.optString("group")) {
-                    "session" -> "Session"
-                    "weekly" -> "Week"
+                    // Claude calls its 5-hour window a session.
+                    "session" -> UsageLimit.FIVE_HOURS
+                    "weekly" -> UsageLimit.WEEK
                     else -> l.optString("kind").replace('_', ' ').replaceFirstChar { it.uppercase() }
                 }
                 val scope = scopeName(l.opt("scope"))
@@ -88,7 +100,7 @@ data class UsageReport(
         }
 
         private fun window(minutes: Long) = when {
-            minutes == 7L * 24 * 60 -> "Week"
+            minutes == 7L * 24 * 60 -> UsageLimit.WEEK
             minutes <= 0 -> "Limit"
             minutes % (24 * 60) == 0L -> "${minutes / (24 * 60)} days"
             minutes % 60 == 0L -> "${minutes / 60} hours"

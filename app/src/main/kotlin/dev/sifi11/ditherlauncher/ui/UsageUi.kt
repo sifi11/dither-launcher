@@ -2,6 +2,7 @@ package dev.sifi11.ditherlauncher.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +55,30 @@ fun UsageLine(app: DitherApp, onClick: () -> Unit) {
         report.limits.maxByOrNull { it.percent }?.let { limit ->
             Spacer(Modifier.height(6.dp))
             DitherProgressBar({ (limit.percent / 100f).coerceIn(0f, 1f) }, Modifier.fillMaxWidth(0.6f))
+        }
+    }
+}
+
+/** An agent's 5-hour and weekly limits side by side, for its row on the Agents page. Nothing without a plan that has them. */
+@Composable
+fun UsageLimits(app: DitherApp, spec: AgentSpec, onClick: () -> Unit) {
+    if (spec.usage?.knowsLimits != true) return
+    LaunchedEffect(spec.id) { app.usage.refresh(spec) }
+    val limits = app.usage.reports[spec.id]?.mainLimits.orEmpty()
+    if (limits.isEmpty()) return
+    Row(
+        Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .tappable(onClick, onClickLabel = "Show usage").padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        limits.forEach { limit ->
+            Column(Modifier.weight(1f)) {
+                Text("${limit.label}  ·  ${limit.percent}% used", style = Dither.type.small, color = Dither.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DitherProgressBar({ (limit.percent / 100f).coerceIn(0f, 1f) }, Modifier.padding(vertical = 6.dp).fillMaxWidth())
+                limit.resetsAt?.let {
+                    Text("Resets ${moment(it)}", style = Dither.type.small, color = Dither.colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
