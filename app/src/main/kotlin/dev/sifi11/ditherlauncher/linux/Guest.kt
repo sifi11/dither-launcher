@@ -71,6 +71,7 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
                 while (true) {
                     val n = reader.read(chars)
                     if (n < 0) break
+                    if (coroutineContext.job.isCancelled) continue // proot's own last words, as it's stopped
                     val text = String(chars, 0, n)
                     kept.append(text)
                     if (kept.length > keep * 2) kept.delete(0, kept.length - keep)
