@@ -49,6 +49,9 @@ class Settings(context: Context) {
     var lastUpdateCheck by long("lastUpdateCheck", 0L)
     /** The newest version we already posted a notification for. */
     var notifiedUpdate by string("notifiedUpdate", "")
+    /** The same two for Dither Keyboard, which the launcher also updates. */
+    var lastKeyboardCheck by long("lastKeyboardCheck", 0L)
+    var notifiedKeyboardUpdate by string("notifiedKeyboardUpdate", "")
 
     /** Pinned apps in the dock, as keys from [dev.sifi11.ditherlauncher.apps.AppEntry.key], joined by newlines. */
     var dock by string("dock", "")

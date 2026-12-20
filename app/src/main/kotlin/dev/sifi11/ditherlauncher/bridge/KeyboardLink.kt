@@ -3,6 +3,7 @@ package dev.sifi11.ditherlauncher.bridge
 import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.content.SharedPreferences
 import android.database.Cursor
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.util.Log
 import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.update.UpdateState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
@@ -26,8 +28,12 @@ import kotlinx.coroutines.launch
  * - `theme`, with the same three: changes the look, and answers like `state`.
  * - `ask`, with text: starts a task with the current agent, and answers with its `run` id.
  * - `run`, with that id: its `state` (`working`, `done` or `failed`) and, when done, its `answer`.
+ * - `update`, with `check`, `download` or nothing: does that for the keyboard's own update, and answers
+ *   with its `state` (`idle`, `checking`, `current`, `available`, `downloading`, `ready`, `installing`
+ *   or `failed`), and `version`, `fraction`, `size` and `message` where they apply. Installing happens
+ *   on the launcher's own screen, opened with the route `keyboard-update`.
  *
- * Only Dither Keyboard may change the look. Tasks can run commands, so those calls also need it to be
+ * Only Dither Keyboard may change the look or ask for its update. Tasks can run commands, so those calls also need it to be
  * the keyboard the user has chosen: that choice, unlike a package name, can't be made by another app.
  */
 class KeyboardLink : ContentProvider() {
@@ -37,6 +43,8 @@ class KeyboardLink : ContentProvider() {
 
     override fun onCreate(): Boolean {
         context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(themeChanged)
+        // Runs once the app has started; until then it has no updater.
+        main.post { DitherApp.instance.run { scope.launch { keyboardUpdater.state.collect { announce() } } } }
         return true
     }
 
@@ -46,6 +54,7 @@ class KeyboardLink : ContentProvider() {
         return when (method) {
             "state" -> onMain { state() }
             "theme" -> if (caller in KEYBOARDS && extras != null) onMain { theme(extras) } else null
+            "update" -> if (caller in KEYBOARDS) onMain { update(arg) } else null
             "ask" -> if (chosen(caller) && !arg.isNullOrBlank()) onMain { ask(arg) } else null
             "run" -> if (chosen(caller) && arg != null) onMain { run(arg) } else null
             else -> null
@@ -66,6 +75,28 @@ class KeyboardLink : ContentProvider() {
         val dither = new.getFloat("dither", s.dither)
         if (dither.isFinite() && dither != s.dither) s.dither = dither.coerceIn(0f, 1f)
         return state()
+    }
+
+    private fun update(action: String?): Bundle {
+        val updater = DitherApp.instance.keyboardUpdater
+        when (action) {
+            "check" -> updater.check(force = true)
+            "download" -> updater.download()
+        }
+        return Bundle().apply {
+            val state = when (val u = updater.state.value) {
+                UpdateState.Idle -> "idle"
+                UpdateState.Checking -> "checking"
+                UpdateState.UpToDate -> "current"
+                is UpdateState.Available -> "available".also { putString("version", u.version); putLong("size", u.size) }
+                is UpdateState.Downloading -> "downloading".also { putString("version", u.version); putFloat("fraction", u.fraction) }
+                is UpdateState.ReadyToInstall -> "ready".also { putString("version", u.version) }
+                UpdateState.NeedsPermission -> "ready"
+                UpdateState.Installing -> "installing"
+                is UpdateState.Failed -> "failed".also { putString("message", u.message) }
+            }
+            putString("state", state)
+        }
     }
 
     private fun ask(text: String): Bundle? {
@@ -119,9 +150,12 @@ class KeyboardLink : ContentProvider() {
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
 
-    private companion object {
-        val KEYBOARDS = setOf("dev.sifi11.ditherkeyboard", "dev.sifi11.ditherkeyboard.debug")
-        val THEME = setOf("palette", "mode", "dither")
-        const val MAX_ANSWER = 100_000
+    companion object {
+        /** Dither Keyboard's package, when it is installed. */
+        fun installed(context: Context) = KEYBOARDS.firstOrNull { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
+
+        private val KEYBOARDS = setOf("dev.sifi11.ditherkeyboard", "dev.sifi11.ditherkeyboard.debug")
+        private val THEME = setOf("palette", "mode", "dither")
+        private const val MAX_ANSWER = 100_000
     }
 }

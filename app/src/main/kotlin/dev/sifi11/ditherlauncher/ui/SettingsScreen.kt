@@ -58,7 +58,9 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
+import dev.sifi11.ditherlauncher.bridge.KeyboardLink
 import dev.sifi11.ditherlauncher.update.UpdateState
+import dev.sifi11.ditherlauncher.update.Updater
 import kotlinx.coroutines.launch
 
 private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGHT, "Soft" to ThemeMode.SOFT, "White" to ThemeMode.WHITE, "Dark" to ThemeMode.DARK, "Black" to ThemeMode.BLACK)
@@ -161,27 +163,8 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
                 )
             }
             item { SectionHeader("Updates") }
-            item {
-                val update by app.updater.state.collectAsState()
-                val u = update
-                Column {
-                    ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = updateStatus(u))
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (u) {
-                            UpdateState.Idle, UpdateState.UpToDate -> PillButton("Check for updates", { app.updater.check(force = true) }, compact = true)
-                            UpdateState.Checking -> PillButton("Checking…", {}, compact = true, enabled = false)
-                            is UpdateState.Available -> PillButton("Download ${u.version} (${formatSize(u.size)})", { app.updater.download() }, compact = true)
-                            is UpdateState.Downloading -> PillButton("Downloading ${(u.fraction * 100).toInt()}%", {}, compact = true, enabled = false)
-                            is UpdateState.ReadyToInstall, is UpdateState.NeedsPermission -> PillButton("Install", { app.updater.install() }, compact = true)
-                            UpdateState.Installing -> PillButton("Installing…", {}, compact = true, enabled = false)
-                            is UpdateState.Failed -> PillButton("Try again", { app.updater.check(force = true) }, compact = true)
-                        }
-                        if (u is UpdateState.Available && u.notes.isNotBlank()) {
-                            Text(u.notes.trim().lines().take(12).joinToString("\n"), style = Dither.type.small, color = Dither.colors.textSecondary)
-                        }
-                    }
-                }
-            }
+            item { UpdateRow(app.updater) }
+            if (KeyboardLink.installed(context) != null) item { UpdateRow(app.keyboardUpdater) }
             item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
             item {
                 ListRow(
@@ -220,6 +203,29 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             Text("Licences", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
             LogBox(context.assets.open("NOTICE.md").bufferedReader().readText(), Modifier.padding(16.dp).heightIn(max = 480.dp))
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun UpdateRow(updater: Updater) {
+    val update by updater.state.collectAsState()
+    val u = update
+    Column {
+        ListRow("${updater.target.name} ${updater.installed.orEmpty()}", supporting = updateStatus(u))
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (u) {
+                UpdateState.Idle, UpdateState.UpToDate -> PillButton("Check for updates", { updater.check(force = true) }, compact = true)
+                UpdateState.Checking -> PillButton("Checking…", {}, compact = true, enabled = false)
+                is UpdateState.Available -> PillButton("Download ${u.version} (${formatSize(u.size)})", { updater.download() }, compact = true)
+                is UpdateState.Downloading -> PillButton("Downloading ${(u.fraction * 100).toInt()}%", {}, compact = true, enabled = false)
+                is UpdateState.ReadyToInstall, is UpdateState.NeedsPermission -> PillButton("Install", { updater.install() }, compact = true)
+                UpdateState.Installing -> PillButton("Installing…", {}, compact = true, enabled = false)
+                is UpdateState.Failed -> PillButton("Try again", { updater.check(force = true) }, compact = true)
+            }
+            if (u is UpdateState.Available && u.notes.isNotBlank()) {
+                Text(u.notes.trim().lines().take(12).joinToString("\n"), style = Dither.type.small, color = Dither.colors.textSecondary)
+            }
         }
     }
 }

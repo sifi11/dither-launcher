@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import dev.sifi11.ditherlauncher.ui.Navigator
 import dev.sifi11.ditherlauncher.ui.Root
 import dev.sifi11.ditherlauncher.ui.Route
+import dev.sifi11.ditherlauncher.update.UpdateState
 
 class MainActivity : ComponentActivity() {
     private val navigator = Navigator()
@@ -70,6 +71,13 @@ class MainActivity : ComponentActivity() {
                 } else {
                     navigator.push(Route.Task(app.runs.start(agent, text).id))
                 }
+            }
+            // Dither Keyboard sends people here to install its update: Android's questions need a screen to appear over.
+            intent.getStringExtra(EXTRA_ROUTE) == "keyboard-update" -> {
+                navigator.push(Route.Settings)
+                // Not again when Android recreates this screen with the same intent.
+                val update = app.keyboardUpdater.state.value
+                if (update is UpdateState.ReadyToInstall || update == UpdateState.NeedsPermission) app.keyboardUpdater.install()
             }
             intent.getStringExtra(EXTRA_ROUTE) == "settings" -> navigator.push(Route.Settings)
             intent.getStringExtra(EXTRA_ROUTE)?.startsWith("run:") == true ->

@@ -27,7 +27,7 @@ object Notifier {
             description = "Notifications agents send with `dither notify`."
         })
         manager.createNotificationChannel(NotificationChannel(UPDATES, "Updates", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "When a new version of Dither Launcher is available."
+            description = "When a new version of Dither Launcher or Dither Keyboard is available."
         })
     }
 
@@ -39,12 +39,9 @@ object Notifier {
 
     fun fromAgent(context: Context, title: String, body: String, id: Int) = post(context, AGENTS, id, title, body, null)
 
-    /** Tells the user a release is out, once per version. Tapping it opens Settings. */
-    fun updateAvailable(context: Context, version: String) {
-        val settings = DitherApp.instance.settings
-        if (settings.notifiedUpdate == version) return
-        settings.notifiedUpdate = version
-        post(context, UPDATES, UPDATES.hashCode(), "Update available", "Dither Launcher $version is ready to download.", "settings")
+    /** Tells the user a release of [app] is out. Tapping it opens Settings. */
+    fun updateAvailable(context: Context, app: String, version: String) {
+        post(context, UPDATES, "$UPDATES $app".hashCode(), "Update available", "$app $version is ready to download.", "settings")
     }
 
     private fun post(context: Context, channel: String, id: Int, title: String, body: String, route: String?) {

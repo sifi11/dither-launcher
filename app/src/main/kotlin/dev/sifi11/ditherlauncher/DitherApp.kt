@@ -34,6 +34,8 @@ import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.terminal.Terminals
+import dev.sifi11.ditherlauncher.bridge.KeyboardLink
+import dev.sifi11.ditherlauncher.update.UpdateTarget
 import dev.sifi11.ditherlauncher.update.Updater
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +59,8 @@ class DitherApp : Application() {
     lateinit var display: Display private set
     lateinit var appWindows: AppWindows private set
     lateinit var updater: Updater private set
+    /** Dither Keyboard has no internet access, so the launcher updates it too. */
+    lateinit var keyboardUpdater: Updater private set
     private lateinit var bridge: Bridge
 
     /** True while any of the launcher's screens is visible. */
@@ -80,8 +84,25 @@ class DitherApp : Application() {
         terminals = Terminals(this, linux)
         display = Display(this, linux, scope)
         appWindows = AppWindows(this, display, apps, settings, scope)
-        updater = Updater(this, settings, scope)
-        if (settings.checkUpdates) updater.check(force = false)
+        updater = Updater(this, UpdateTarget(
+            "Dither Launcher", "dither-launcher", { packageName }, { settings.lastUpdateCheck }, { settings.lastUpdateCheck = it },
+            found = { version ->
+                if (settings.notifiedUpdate != version) {
+                    settings.notifiedUpdate = version
+                    Notifier.updateAvailable(this, "Dither Launcher", version)
+                }
+            },
+        ), scope)
+        keyboardUpdater = Updater(this, UpdateTarget(
+            "Dither Keyboard", "dither-keyboard", { KeyboardLink.installed(this) }, { settings.lastKeyboardCheck }, { settings.lastKeyboardCheck = it },
+            found = { version ->
+                if (settings.notifiedKeyboardUpdate != version) {
+                    settings.notifiedKeyboardUpdate = version
+                    Notifier.updateAvailable(this, "Dither Keyboard", version)
+                }
+            },
+        ), scope)
+        checkUpdates()
 
         val commands = Commands(this)
         bridge = Bridge(File(linux.paths.run, "bridge.sock")) { args, cwd -> commands.handle(args, cwd) }
@@ -109,7 +130,7 @@ class DitherApp : Application() {
                 agents.refresh()
                 refreshUsage()
                 apps.reloadLinux()
-                if (settings.checkUpdates) updater.check(force = false)
+                checkUpdates()
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -121,6 +142,12 @@ class DitherApp : Application() {
             override fun onAvailable(network: Network) = linux.refreshNetwork()
             override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) = linux.refreshNetwork()
         })
+    }
+
+    private fun checkUpdates() {
+        if (!settings.checkUpdates) return
+        updater.check(force = false)
+        keyboardUpdater.check(force = false)
     }
 
     /** The shared instructions every agent reads: how to live in this Ubuntu and use `dither`. */

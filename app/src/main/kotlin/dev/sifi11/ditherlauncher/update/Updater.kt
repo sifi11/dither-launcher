@@ -9,9 +9,6 @@ import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
-import dev.sifi11.ditherlauncher.BuildConfig
-import dev.sifi11.ditherlauncher.Notifier
-import dev.sifi11.ditherlauncher.data.Settings
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -56,12 +53,25 @@ fun isNewer(tag: String, current: String): Boolean {
     return false
 }
 
-/** Checks GitHub Releases for a newer APK, downloads it, verifies its signature and installs it with PackageInstaller. */
-class Updater(private val context: Context, private val settings: Settings, private val scope: CoroutineScope) {
+/** An app the launcher keeps up to date: itself, or Dither Keyboard, which has no internet access of its own. */
+class UpdateTarget(
+    val name: String,
+    /** The GitHub repository whose releases it comes from; also what its files are called. */
+    val repo: String,
+    /** The installed package, or null when it isn't installed. */
+    val packageName: () -> String?,
+    val lastCheck: () -> Long,
+    val checked: (Long) -> Unit,
+    /** A newer version was found. */
+    val found: (version: String) -> Unit,
+)
+
+/** Checks GitHub Releases for a newer APK of [target], downloads it, verifies its signature and installs it with PackageInstaller. */
+class Updater(private val context: Context, val target: UpdateTarget, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
-    private val dir = File(context.cacheDir, "updates")
+    private val dir = File(context.cacheDir, "updates/${target.repo}")
     private var available: UpdateState.Available? = null
     private var apk: File? = null
 
@@ -69,22 +79,26 @@ class Updater(private val context: Context, private val settings: Settings, priv
         dir.deleteRecursively()
     }
 
+    /** The version of the app installed now. */
+    val installed: String? get() = target.packageName()?.let { runCatching { context.packageManager.getPackageInfo(it, 0).versionName }.getOrNull() }
+
     /** Looks for a newer release. Unless [force], runs at most every 12 hours and stays quiet on network errors. */
     fun check(force: Boolean) {
-        if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading) return
-        if (!force && System.currentTimeMillis() - settings.lastUpdateCheck < CHECK_INTERVAL) return
+        if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
+        val current = installed ?: return
+        if (!force && System.currentTimeMillis() - target.lastCheck() < CHECK_INTERVAL) return
         val before = _state.value
         _state.value = UpdateState.Checking
         scope.launch {
             try {
-                val found = withContext(Dispatchers.IO) { fetch() }
-                settings.lastUpdateCheck = System.currentTimeMillis()
+                val found = withContext(Dispatchers.IO) { fetch(current) }
+                target.checked(System.currentTimeMillis())
                 if (found == null) {
                     _state.value = UpdateState.UpToDate
                 } else {
                     available = found
                     _state.value = found
-                    Notifier.updateAvailable(context, found.version)
+                    target.found(found.version)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -93,8 +107,8 @@ class Updater(private val context: Context, private val settings: Settings, priv
         }
     }
 
-    private fun fetch(): UpdateState.Available? {
-        val connection = (URL(LATEST).openConnection() as HttpURLConnection).apply {
+    private fun fetch(current: String): UpdateState.Available? {
+        val connection = (URL("https://api.github.com/repos/sifi11/${target.repo}/releases/latest").openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 20_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -104,7 +118,7 @@ class Updater(private val context: Context, private val settings: Settings, priv
             val release = JSONObject(connection.inputStream.use { it.readBytes().decodeToString() })
             if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
             val tag = release.optString("tag_name")
-            if (!isNewer(tag, BuildConfig.VERSION_NAME)) return null
+            if (!isNewer(tag, current)) return null
             val assets = release.optJSONArray("assets") ?: return null
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
@@ -127,7 +141,7 @@ class Updater(private val context: Context, private val settings: Settings, priv
             try {
                 val file = withContext(Dispatchers.IO) {
                     dir.mkdirs()
-                    val target = File(dir, "dither-launcher-${update.version}.apk")
+                    val file = File(dir, "${target.repo}-${update.version}.apk")
                     val connection = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 20_000
                         readTimeout = 30_000
@@ -135,7 +149,7 @@ class Updater(private val context: Context, private val settings: Settings, priv
                     try {
                         connection.inputStream.use { input ->
                             val total = connection.contentLengthLong.takeIf { it > 0 } ?: update.size
-                            target.outputStream().use { out ->
+                            file.outputStream().use { out ->
                                 val buffer = ByteArray(64 * 1024)
                                 var done = 0L
                                 var shown = 0f
@@ -156,8 +170,8 @@ class Updater(private val context: Context, private val settings: Settings, priv
                     } finally {
                         connection.disconnect()
                     }
-                    verify(target)?.let { target.delete(); throw IOException(it) }
-                    target
+                    verify(file)?.let { file.delete(); throw IOException(it) }
+                    file
                 }
                 apk = file
                 _state.value = UpdateState.ReadyToInstall(update.version)
@@ -168,14 +182,15 @@ class Updater(private val context: Context, private val settings: Settings, priv
         }
     }
 
-    /** Returns why [file] must not be installed over this app, or null when it is fine. */
+    /** Returns why [file] must not be installed over the installed app, or null when it is fine. */
     @Suppress("DEPRECATION")
     private fun verify(file: File): String? {
         val pm = context.packageManager
+        val name = target.packageName() ?: return "${target.name} isn't installed any more."
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
         val archive = pm.getPackageArchiveInfo(file.path, flags) ?: return "The downloaded file isn't a valid app."
-        if (archive.packageName != context.packageName) return "The downloaded update is for a different app (${archive.packageName})."
-        val installed = pm.getPackageInfo(context.packageName, flags)
+        if (archive.packageName != name) return "The downloaded update is for a different app (${archive.packageName})."
+        val installed = pm.getPackageInfo(name, flags)
         if (archive.longVersionCode <= installed.longVersionCode) return "The downloaded update isn't newer than the installed app."
         val theirs = certs(archive)
         val ours = certs(installed)
@@ -192,7 +207,9 @@ class Updater(private val context: Context, private val settings: Settings, priv
 
     /** Installs the downloaded APK, first sending the user to allow installs from Dither if needed. */
     fun install() {
+        if (_state.value is UpdateState.Installing) return
         val file = apk?.takeIf { it.exists() } ?: return
+        val name = target.packageName() ?: return
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             _state.value = UpdateState.NeedsPermission
@@ -204,14 +221,14 @@ class Updater(private val context: Context, private val settings: Settings, priv
                 withContext(Dispatchers.IO) {
                     val installer = context.packageManager.packageInstaller
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                        setAppPackageName(context.packageName)
+                        setAppPackageName(name)
                         if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                     }
                     val id = installer.createSession(params)
                     installer.openSession(id).use { session ->
                         file.inputStream().use { input -> session.openWrite("update.apk", 0, file.length()).use { out -> input.copyTo(out); session.fsync(out) } }
                         // The result goes to UpdateReceiver. The intent must be mutable so the system can add the status extras.
-                        val intent = Intent(context, UpdateReceiver::class.java).setPackage(context.packageName)
+                        val intent = Intent(context, UpdateReceiver::class.java).setPackage(context.packageName).putExtra(UpdateReceiver.EXTRA_REPO, target.repo)
                         val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                         session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
                     }
@@ -228,8 +245,15 @@ class Updater(private val context: Context, private val settings: Settings, priv
         _state.value = UpdateState.Failed(message)
     }
 
+    /** Called by [UpdateReceiver] when an update is in. An update of the launcher itself ends this process instead. */
+    fun installDone() {
+        dir.deleteRecursively()
+        apk = null
+        available = null
+        _state.value = UpdateState.UpToDate
+    }
+
     private companion object {
-        const val LATEST = "https://api.github.com/repos/sifi11/dither-launcher/releases/latest"
         const val CHECK_INTERVAL = 12L * 60 * 60 * 1000
     }
 }
