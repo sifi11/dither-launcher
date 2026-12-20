@@ -1,7 +1,12 @@
 package dev.sifi11.ditherlauncher.linux
 
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -66,6 +71,7 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
                 while (true) {
                     val n = reader.read(chars)
                     if (n < 0) break
+                    if (coroutineContext.job.isCancelled) continue // proot's own last words, as it's stopped
                     val text = String(chars, 0, n)
                     kept.append(text)
                     if (kept.length > keep * 2) kept.delete(0, kept.length - keep)
@@ -90,13 +96,32 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
         onText: (String) -> Unit = {},
     ): GuestResult = run(listOf("/bin/bash", "-c", script), user, cwd, env, onText = onText)
 
-    /** proot ignores SIGTERM; on SIGKILL the kernel takes its traced children with it. */
+    /**
+     * Stops a proot and everything running in it. proot ignores SIGTERM, and SIGKILL gives it no
+     * chance to take its programs along: they carry on without it, and a shell among them spins at
+     * full speed for good, because waiting for a child fails without proot. On SIGABRT proot kills
+     * them all and exits. (SIGQUIT would do too, but Android starts our processes with it blocked.)
+     */
     fun stop(process: Process) {
-        process.destroyForcibly()
+        val pid = pidOf(process)
+        if (pid == null || runCatching { Os.kill(pid, OsConstants.SIGABRT) }.isFailure) {
+            if (process.isAlive) Log.w("DitherGuest", "Couldn't ask proot to stop; killing it")
+            process.destroyForcibly()
+            return
+        }
+        thread(name = "proot-stop", isDaemon = true) {
+            if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+        }
     }
 
     fun file(guestPath: String): File = paths.host(guestPath)
 }
+
+/** Process.pid() isn't in every Android we run on, but they all name the pid in toString(). */
+private fun pidOf(process: Process): Int? = if (process.isAlive) pidIn(process.toString()) else null
+
+internal fun pidIn(description: String): Int? =
+    Regex("""\bpid=(\d+)""").find(description)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 1 }
 
 private val ansi = Regex("\u001B(?:\\[[0-9;?<=>:]*[ -/]*[@-~]|\\][^\u0007\u001B]*(?:\u0007|\u001B\\\\)|[()][A-Z0-9]|[@-Z\\\\-_=>])")
 

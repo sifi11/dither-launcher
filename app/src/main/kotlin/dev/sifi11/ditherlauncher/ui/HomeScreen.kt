@@ -3,6 +3,7 @@ package dev.sifi11.ditherlauncher.ui
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.PowerManager
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import design.dither.components.CircleIconButton
 import design.dither.components.CircleSize
 import design.dither.components.CircleStyle
@@ -144,7 +148,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
         .pullsUp(drawer) { at -> prompt.isBlank() && !imeVisible && (!list.canScrollForward || at.y > height - dockArea) }
     Box(Modifier.fillMaxSize().then(pull)) {
         Box(Modifier.fillMaxWidth().height(340.dp)) {
-            DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = true)
+            DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = rememberDrift())
         }
         LazyColumn(
             Modifier.fillMaxSize().ditherScrollEdges(list),
@@ -202,13 +206,41 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
     if (usage) UsageSheet(app) { usage = false }
 }
 
+/**
+ * Whether the backdrop drifts: for a little while each time the home screen comes forward, then it
+ * rests. Drifting redraws it some 20 times a second, which adds up on the screen a phone is left on.
+ */
+@Composable
+private fun rememberDrift(): Boolean {
+    val owner = LocalLifecycleOwner.current
+    val power = LocalContext.current.getSystemService(PowerManager::class.java)
+    var drifting by remember { mutableStateOf(false) }
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (power.isPowerSaveMode) return@repeatOnLifecycle
+            drifting = true
+            try {
+                delay(DRIFT_MILLIS)
+            } finally {
+                drifting = false
+            }
+        }
+    }
+    return drifting
+}
+
+private const val DRIFT_MILLIS = 10_000L
+
 @Composable
 private fun Header(app: DitherApp, navigator: Navigator, onUsage: () -> Unit) {
     val colors = Dither.colors
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(60_000 - value % 60_000)
+    val owner = LocalLifecycleOwner.current
+    val now by produceState(System.currentTimeMillis(), owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(60_000 - value % 60_000)
+            }
         }
     }
     val context = LocalContext.current

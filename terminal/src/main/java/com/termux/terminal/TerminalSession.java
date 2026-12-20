@@ -258,14 +258,24 @@ public final class TerminalSession extends TerminalOutput {
         notifyScreenUpdate();
     }
 
-    /** Finish this terminal session by sending SIGKILL to the shell. */
+    /**
+     * Finish this terminal session. The process is proot, which on SIGABRT kills every program it runs
+     * and exits. SIGKILL would leave those programs running without it, some of them spinning at full
+     * speed, so that is only sent if proot hasn't gone shortly after.
+     */
     public void finishIfRunning() {
-        if (isRunning()) {
-            try {
-                Os.kill(mShellPid, OsConstants.SIGKILL);
-            } catch (ErrnoException e) {
-                Logger.logWarn(mClient, LOG_TAG, "Failed sending SIGKILL: " + e.getMessage());
-            }
+        if (!isRunning()) return;
+        signal(OsConstants.SIGABRT);
+        mMainThreadHandler.postDelayed(() -> {
+            if (isRunning()) signal(OsConstants.SIGKILL);
+        }, 2000);
+    }
+
+    private void signal(int signal) {
+        try {
+            Os.kill(mShellPid, signal);
+        } catch (ErrnoException e) {
+            Logger.logWarn(mClient, LOG_TAG, "Failed sending signal " + signal + ": " + e.getMessage());
         }
     }
 

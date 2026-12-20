@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.Keepalive
 import dev.sifi11.ditherlauncher.Notifier
 import dev.sifi11.ditherlauncher.data.Settings
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -285,6 +287,8 @@ class Runs(
         val news = Channel<Unit>(Channel.CONFLATED)
         val painter = launch {
             for (unused in news) {
+                // Nobody sees it while the launcher is in the background; the finished turn is built from the stream itself.
+                DitherApp.instance.visible.first { it }
                 show(withContext(Dispatchers.Default) { synchronized(stream) { stream.parts() } })
                 delay(60)
             }

@@ -87,6 +87,11 @@ class RfbClient(
     private var resizing = false // a request is with the server; guarded by resizeLock, like the rest
     @Volatile private var screenId = 0
 
+    private val pauseLock = Any()
+    private var paused = false
+    private var owed = false // an update request was held back while paused; guarded by pauseLock
+    private var owedFull = false
+
     @Volatile private var extClipboard = false
     @Volatile private var localClipboard: String? = null
 
@@ -117,6 +122,26 @@ class RfbClient(
             wantW = width; wantH = height
             if (extResize && !resizing && (width != framebuffer.width || height != framebuffer.height)) sendResize()
         }
+    }
+
+    /**
+     * While paused, no more updates are asked for, so the server sends no pixels (one update may
+     * still be on its way). It keeps track of what changed, and sends that once resumed.
+     */
+    fun setPaused(pause: Boolean) {
+        synchronized(pauseLock) {
+            paused = pause
+            if (!pause && owed) {
+                requestUpdate(owedFull)
+                owed = false
+                owedFull = false
+            }
+        }
+    }
+
+    private fun requestUpdate(full: Boolean) {
+        val fb = framebuffer
+        enqueue(K_PLAIN, 0, updateRequest(!full, fb.width, fb.height))
     }
 
     fun sendClipboard(text: String) {
@@ -335,8 +360,12 @@ class RfbClient(
                 else -> throw IOException("unsupported encoding $enc")
             }
         }
-        val fb = framebuffer
-        enqueue(K_PLAIN, 0, updateRequest(!fullRefresh, fb.width, fb.height))
+        synchronized(pauseLock) {
+            if (paused) {
+                owed = true
+                owedFull = owedFull || fullRefresh
+            } else requestUpdate(fullRefresh)
+        }
         listener.onFrameEnd()
     }
 
