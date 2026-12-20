@@ -79,6 +79,9 @@ class Proot(private val paths: GuestPaths) {
             "XAUTHORITY" to "/home/dither/.Xauthority",
             "DITHER_LAUNCHER" to "1",
         )
+        // Firefox under proot: its sandboxes can't start (as Chromium's can't), and its tabs crash on
+        // shared memory they expect to be sealed, which proot keeps the main process from doing.
+        FIREFOX_ENV.forEach { guestEnv[it] = "1" }
         guestEnv.putAll(env)
 
         val argv = buildList {
@@ -124,6 +127,15 @@ class Proot(private val paths: GuestPaths) {
     }
 
     private companion object {
+        val FIREFOX_ENV = listOf(
+            "MOZ_SHM_NO_SEALS",
+            "MOZ_DISABLE_CONTENT_SANDBOX",
+            "MOZ_DISABLE_GMP_SANDBOX",
+            "MOZ_DISABLE_RDD_SANDBOX",
+            "MOZ_DISABLE_SOCKET_PROCESS_SANDBOX",
+            "MOZ_DISABLE_UTILITY_SANDBOX",
+        )
+
         val FAKE_PROC = mapOf(
             "loadavg" to "0.12 0.07 0.02 2/165 765\n",
             "uptime" to "124.08 932.80\n",

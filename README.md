@@ -105,7 +105,8 @@ tools/      fetch-proot.sh: the pinned Termux proot binaries in jniLibs
 ```
 
 - **PRoot** is shipped as `libproot.so` in the native library directory, the one place Android 10+ lets an app execute its own files. Guest programs are loaded by proot itself, so they need no exec permission.
-- **The display** is TigerVNC's `Xvnc` with openbox, listening only on a Unix socket in the app's private storage, so nothing on the network can reach it. The launcher's RFB client draws it into a view and sends touch, mouse, scroll and keys.
+- **The display** is TigerVNC's `Xvnc` with openbox, listening only on a Unix socket in the app's private storage, so nothing on the network can reach it. The launcher's RFB client draws it into a view and sends touch, mouse, scroll and keys. Xvnc paints the pointer into the picture whenever it isn't where the client last put it, so the client follows every move of the pointer it didn't make (also through the VMware cursor-position encoding), and the pointer shows only in trackpad mode, where the launcher draws it.
+- **Browsers** can't use their sandboxes under proot, which has no user namespaces. The launcher keeps `/etc/chromium.d/dither` (`--no-sandbox`, plus a policy that hides Chromium's warning about it) and sets Firefox's `MOZ_DISABLE_*_SANDBOX` and `MOZ_SHM_NO_SEALS` for every guest process, so both open from the drawer, `dither gui` or a shell with no extra flags.
 - **Linux app windows**: `windows.sh` watches the display's window list (`_NET_CLIENT_LIST`) and reports each window's class, type and parent. Every new top-level window becomes a `LinuxWindowActivity` started as its own document task, and dialogs stay in their parent's task. The task that comes forward raises its window and resizes the display to fit itself. Apps still run as the `dither` user, as everything else does: nothing runs as root unless you ask with `sudo`.
 - **Updates** come from this repository's latest release. The APK is checked to be newer and signed with the same key as the installed app before Android's package installer gets it. Debug builds can't update from releases.
 - **Tasks** call each agent's non-interactive mode (`claude -p`, `codex exec`, `opencode run`, …) through a small runner, and resume the agent's own session for follow-ups.
@@ -129,6 +130,7 @@ Release builds are signed when `DITHER_KEYSTORE` (a PKCS#12 file) and `DITHER_KE
 - Programs run more slowly than natively, most of all ones that start many processes (`apt`, `npm install`).
 - `xterm` cannot get a terminal under proot; use the launcher's terminal (TUI apps open there) instead.
 - No GPU acceleration on the Linux display.
+- File ownership isn't enforced: proot shows every file as owned by whoever is running, so `dither` can write system files without `sudo`. Programs that check for root, like `dpkg`, still need `sudo`.
 
 ## Licence
 

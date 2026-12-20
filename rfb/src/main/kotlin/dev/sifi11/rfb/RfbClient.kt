@@ -30,6 +30,7 @@ private const val ENC_DESKTOP_SIZE = -223
 private const val ENC_LAST_RECT = -224
 private const val ENC_EXT_DESKTOP_SIZE = -308
 private const val ENC_EXT_CLIPBOARD = -1063131698 // 0xC0A1E5CE
+private const val ENC_VMWARE_CURSOR_POS = 0x574d5666
 
 private const val CLIP_TEXT = 1
 private const val CLIP_CAPS = 1 shl 24
@@ -241,7 +242,7 @@ class RfbClient(
         send(ByteBuffer.allocate(20).put(0).put(0).putShort(0).put(32).put(24).put(0).put(1)
             .putShort(255).putShort(255).putShort(255).put(16).put(8).put(0).put(0).put(0).put(0).array())
         val encs = intArrayOf(ENC_ZRLE, ENC_HEXTILE, ENC_COPYRECT, ENC_RAW, ENC_CURSOR, ENC_DESKTOP_SIZE,
-            ENC_EXT_DESKTOP_SIZE, ENC_LAST_RECT, ENC_EXT_CLIPBOARD)
+            ENC_EXT_DESKTOP_SIZE, ENC_LAST_RECT, ENC_EXT_CLIPBOARD, ENC_VMWARE_CURSOR_POS)
         val eb = ByteBuffer.allocate(4 + 4 * encs.size).put(2).put(0).putShort(encs.size.toShort())
         for (e in encs) eb.putInt(e)
         send(eb.array())
@@ -304,6 +305,7 @@ class RfbClient(
                     listener.onDamage(x, y, w, h)
                 }
                 ENC_CURSOR -> cursor(r, x, y, w, h)
+                ENC_VMWARE_CURSOR_POS -> listener.onCursorPos(x, y)
                 ENC_DESKTOP_SIZE -> { resize(w, h); fullRefresh = true }
                 ENC_EXT_DESKTOP_SIZE -> {
                     val screens = r.u8()

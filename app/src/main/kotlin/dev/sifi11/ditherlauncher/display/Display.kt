@@ -68,6 +68,30 @@ class Display(private val context: Context, private val linux: Linux, private va
 
     private class Launch(val argv: List<String>, val cwd: String, val onExit: ((Int) -> Unit)?)
 
+    /**
+     * Where the X pointer is, shared by every window's view, and the buttons held down. Xvnc paints
+     * the pointer into the picture whenever it isn't where this connection last put it (it starts
+     * in the middle of the screen), so each time the pointer moves without us, a pointer event at
+     * the same spot follows. Then the pointer only shows where the view draws it: in trackpad mode.
+     */
+    @Volatile var pointerX = 0
+    @Volatile var pointerY = 0
+    @Volatile var buttons = 0
+
+    fun sendPointer(mask: Int = buttons) = client?.pointer(pointerX, pointerY, mask)
+
+    /** The pointer's latest shape, for a view that comes forward after the display sent it. */
+    class CursorImage(val width: Int, val height: Int, val hotX: Int, val hotY: Int, val argb: IntArray)
+    @Volatile var cursor: CursorImage? = null
+        private set
+
+    /** Keeps the pointer on a [width]×[height] screen, as X does, and tells X where it is. */
+    private fun syncPointer(width: Int, height: Int) {
+        pointerX = pointerX.coerceIn(0, (width - 1).coerceAtLeast(0))
+        pointerY = pointerY.coerceIn(0, (height - 1).coerceAtLeast(0))
+        sendPointer()
+    }
+
     /** The size to start at, in Linux pixels; the view asks for its own once it's laid out. */
     var startWidth = 720
     var startHeight = 1280
@@ -121,11 +145,27 @@ class Display(private val context: Context, private val linux: Linux, private va
         socket.connect(LocalSocketAddress(socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM))
         this.socket = socket
         val client = RfbClient(socket.inputStream, socket.outputStream, null, object : RfbListener {
-            override fun onConnected(width: Int, height: Int, name: String) { sink?.onConnected(width, height, name) }
-            override fun onResize(width: Int, height: Int) { sink?.onResize(width, height) }
+            override fun onConnected(width: Int, height: Int, name: String) {
+                buttons = 0
+                syncPointer(width, height)
+                sink?.onConnected(width, height, name)
+            }
+            override fun onResize(width: Int, height: Int) {
+                syncPointer(width, height)
+                sink?.onResize(width, height)
+            }
             override fun onDamage(x: Int, y: Int, w: Int, h: Int) { sink?.onDamage(x, y, w, h) }
             override fun onFrameEnd() { sink?.onFrameEnd() }
-            override fun onCursor(width: Int, height: Int, hotX: Int, hotY: Int, argb: IntArray) { sink?.onCursor(width, height, hotX, hotY, argb) }
+            override fun onCursor(width: Int, height: Int, hotX: Int, hotY: Int, argb: IntArray) {
+                cursor = CursorImage(width, height, hotX, hotY, argb)
+                sink?.onCursor(width, height, hotX, hotY, argb)
+            }
+            override fun onCursorPos(x: Int, y: Int) {
+                pointerX = x
+                pointerY = y
+                sendPointer()
+                sink?.onCursorPos(x, y)
+            }
             override fun onClipboard(text: String) {
                 scope.launch {
                     context.getSystemService(android.content.ClipboardManager::class.java)
