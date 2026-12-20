@@ -36,6 +36,7 @@ No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.gi
 | **Apps your way** | The Apps page starts empty, like a new home screen, and fills the screen without scrolling. Add apps with +, by holding an empty spot, or from an app's menu in the drawer. Hold an app to drag it to any cell, drop it on another to make a group, or take it to the side of the screen for another page. Pick 3 to 6 columns and 4 to 7 rows. Android widgets go on the same grid: add one from the same sheet, then hold it to move, resize or remove it. The phone's wallpaper can show behind the page, with as much of the theme's colour over it as you like. |
 | **One drawer** | Swipe up from Home or Apps for every Android and Linux app from A to Z, also searchable from the home prompt. A small Linux app store installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
 | **Dither** | Six palettes × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
+| **Dither Keyboard** | [Dither Keyboard](https://github.com/sifi11/dither-keyboard) wears the launcher's look and can change it. Select text in any app and tap *Ask Dither* on the keyboard to start a task here, then insert the answer without leaving the app. Only the keyboard you've chosen in Android's settings can do that. |
 
 ## Install
 
