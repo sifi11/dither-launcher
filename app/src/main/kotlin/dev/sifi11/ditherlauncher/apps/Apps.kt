@@ -163,7 +163,10 @@ class Apps(private val context: Context, private val linux: Linux, private val s
 
 object DesktopEntries {
     // Snaps' entries go where snapd puts them, with Exec pointing at /snap/bin.
-    private val dirs = listOf("/usr/share/applications", "/usr/local/share/applications", "/var/lib/snapd/desktop/applications", "/home/dither/.local/share/applications")
+    const val SNAP_DIR = "/var/lib/snapd/desktop/applications"
+
+    /** Where .desktop files are looked for; a later one wins over an earlier one with the same name. */
+    val dirs = listOf("/usr/share/applications", "/usr/local/share/applications", SNAP_DIR, "/home/dither/.local/share/applications")
 
     fun scan(root: File, fs: GuestFs): List<AppEntry.Linux> {
         val byId = LinkedHashMap<String, AppEntry.Linux>()

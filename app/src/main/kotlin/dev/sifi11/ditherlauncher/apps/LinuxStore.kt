@@ -2,6 +2,8 @@ package dev.sifi11.ditherlauncher.apps
 
 import androidx.compose.runtime.mutableStateMapOf
 import dev.sifi11.ditherlauncher.Keepalive
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.GuestFs
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
@@ -129,6 +131,45 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
 
     fun remove(pkg: LinuxPackage) = run(pkg.id, pkg.name, "apt-get remove -y ${pkg.id.takeIf { it != "rustup" } ?: ""} || true")
 
+    /**
+     * Removes the package a drawer entry came from, snap or apt, and with it the entry. Says so if
+     * the entry belongs to no package, as with one written by hand into ~/.local/share/applications.
+     */
+    fun uninstall(entry: AppEntry.Linux) {
+        scope.launch {
+            when (val owner = owner(entry)) {
+                null -> UiBus.send(UiEvent.Toast("${entry.label} isn't from a package, so it can't be uninstalled here"))
+                is Owner.Snap -> {
+                    UiBus.send(UiEvent.Toast("Uninstalling ${entry.label}"))
+                    run(snapKey(owner.name), entry.label, "snap remove ${owner.name}", retryAfterUpdate = false, removing = true, announce = true)
+                }
+                is Owner.Apt -> {
+                    UiBus.send(UiEvent.Toast("Uninstalling ${entry.label}"))
+                    run(owner.name, entry.label, "apt-get remove -y ${owner.name}", retryAfterUpdate = false, removing = true, announce = true)
+                }
+            }
+        }
+    }
+
+    private sealed interface Owner {
+        data class Snap(val name: String) : Owner
+        data class Apt(val name: String) : Owner
+    }
+
+    /** The package that installed an entry's .desktop file: the last one by [DesktopEntries.dirs], as the drawer lists it. */
+    private suspend fun owner(entry: AppEntry.Linux): Owner? {
+        val path = withContext(Dispatchers.IO) {
+            DesktopEntries.dirs.lastOrNull { fs.exists("$it/${entry.id}.desktop") }?.let { "$it/${entry.id}.desktop" }
+        } ?: return null
+        if (path.startsWith(DesktopEntries.SNAP_DIR)) return snapName(entry.id.substringBefore('_'))?.let { Owner.Snap(it) }
+        // "pkg: /path", or "pkg:arm64: /path", or "a, b: /path" for a file more than one package ships.
+        val result = linux.guest.run(listOf("dpkg-query", "-S", path))
+        if (!result.ok) return null
+        val name = result.output.lineSequence().firstOrNull { it.trimEnd().endsWith(": $path") }
+            ?.substringBefore(": ")?.split(',')?.first()?.trim()?.substringBefore(':')
+        return name?.let { aptName(it) }?.let { Owner.Apt(it) }
+    }
+
     fun aptInstalled(name: String) = fs.exists("/var/lib/dpkg/info/$name.list") || arches.any { fs.exists("/var/lib/dpkg/info/$name:$it.list") }
 
     fun snapInstalled(name: String) = fs.exists("/snap/$name/current/meta/snap.yaml")
@@ -143,7 +184,8 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
     fun snapStatus(name: String): PackageStatus = status[snapKey(name)]?.takeIf { it !is PackageStatus.Absent }
         ?: if (snapInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
 
-    private fun run(id: String, name: String, script: String, retryAfterUpdate: Boolean = true, removing: Boolean = false) {
+    /** With [announce], says how it went in a toast, for a job started from somewhere that shows no status. */
+    private fun run(id: String, name: String, script: String, retryAfterUpdate: Boolean = true, removing: Boolean = false, announce: Boolean = false) {
         if (status[id] is PackageStatus.Working) return
         status[id] = PackageStatus.Working("Waiting for the last install to finish")
         scope.launch(Dispatchers.IO) {
@@ -162,6 +204,11 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
                     }
                     status[id] = if (!result.ok) PackageStatus.Failed(plainText(log.takeLast(3000).toString()))
                         else if (removing) PackageStatus.Absent else PackageStatus.Installed
+                    if (announce) UiBus.send(UiEvent.Toast(when {
+                        !result.ok -> "Couldn't ${if (removing) "uninstall" else "install"} $name"
+                        removing -> "Uninstalled $name"
+                        else -> "Installed $name"
+                    }))
                 }
             } finally {
                 Keepalive.release("Installing $name#pkg-$id")
