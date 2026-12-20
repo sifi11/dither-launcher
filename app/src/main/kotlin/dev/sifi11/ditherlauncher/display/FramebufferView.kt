@@ -54,9 +54,16 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     private var cursor: Bitmap? = null
     private var cursorHotX = 0
     private var cursorHotY = 0
-    private var pointerX = 0
-    private var pointerY = 0
-    private var buttons = 0
+    // The pointer belongs to the display, so a window coming forward finds it where the last one left it.
+    private var pointerX: Int
+        get() = display.pointerX
+        set(value) { display.pointerX = value }
+    private var pointerY: Int
+        get() = display.pointerY
+        set(value) { display.pointerY = value }
+    private var buttons: Int
+        get() = display.buttons
+        set(value) { display.buttons = value }
     private val client: RfbClient? get() = display.client
 
     init {
@@ -81,6 +88,7 @@ class FramebufferView(context: Context, private val display: Display) : View(con
             onDamage(0, 0, fb.width, fb.height)
             onFrameEnd()
         }
+        display.cursor?.let { onCursor(it.width, it.height, it.hotX, it.hotY, it.argb) }
         requestRemoteSize()
     }
 
@@ -140,6 +148,10 @@ class FramebufferView(context: Context, private val display: Display) : View(con
         postInvalidateOnAnimation()
     }
 
+    override fun onCursorPos(x: Int, y: Int) {
+        if (trackpad) postInvalidateOnAnimation()
+    }
+
     override fun onClipboard(text: String) {}
     override fun onDisconnected(cause: Throwable?) = postInvalidate()
 
@@ -168,7 +180,7 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     private fun remoteX(x: Float) = (x / scale).roundToInt().coerceIn(0, (fbWidth - 1).coerceAtLeast(0))
     private fun remoteY(y: Float) = (y / scale).roundToInt().coerceIn(0, (fbHeight - 1).coerceAtLeast(0))
 
-    private fun send(mask: Int = buttons) = client?.pointer(pointerX, pointerY, mask)
+    private fun send(mask: Int = buttons) = display.sendPointer(mask)
 
     private fun click(button: Int) {
         send(buttons or button)

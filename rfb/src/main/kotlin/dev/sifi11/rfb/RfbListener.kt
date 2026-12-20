@@ -9,6 +9,8 @@ interface RfbListener {
     /** After each FramebufferUpdate. */
     fun onFrameEnd()
     fun onCursor(width: Int, height: Int, hotX: Int, hotY: Int, argb: IntArray)
+    /** The server moved the pointer itself (an app warped it). */
+    fun onCursorPos(x: Int, y: Int) {}
     fun onClipboard(text: String)
     fun onBell() {}
     /** [cause] is null for a local [RfbClient.close]. */

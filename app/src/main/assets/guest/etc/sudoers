@@ -1,2 +1,3 @@
-# Dither Launcher: the dither user is the phone's owner, so sudo asks for no password.
+# Dither Launcher: the dither user is the phone's owner. Shells and agents run as dither, not root;
+# sudo gives root and asks for no password (dither's password is empty, too).
 dither ALL=(ALL:ALL) NOPASSWD: ALL

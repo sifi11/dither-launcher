@@ -92,6 +92,7 @@ class Events : RfbListener {
     override fun onDamage(x: Int, y: Int, w: Int, h: Int) { q.add("damage $x $y $w $h") }
     override fun onFrameEnd() { q.add("frame") }
     override fun onCursor(width: Int, height: Int, hotX: Int, hotY: Int, argb: IntArray) { cursor = argb; q.add("cursor $width $height $hotX $hotY") }
+    override fun onCursorPos(x: Int, y: Int) { q.add("cursorpos $x $y") }
     override fun onClipboard(text: String) { q.add("clip $text") }
     override fun onBell() { q.add("bell") }
     override fun onDisconnected(cause: Throwable?) { this.cause = cause; q.add("disconnected") }

@@ -48,7 +48,7 @@ class RfbClientTest {
         }.use {
             assertTrue(got.latch.await(10, TimeUnit.SECONDS))
             assertArrayEquals(byteArrayOf(0, 0, 0, 0, 32, 24, 0, 1, 0, -1, 0, -1, 0, -1, 16, 8, 0, 0, 0, 0), got.pf)
-            assertEquals(listOf(16, 5, 1, 0, -239, -223, -308, -224, -1063131698), got.encs)
+            assertEquals(listOf(16, 5, 1, 0, -239, -223, -308, -224, -1063131698, 0x574d5666), got.encs)
             assertArrayEquals(byteArrayOf(3, 0, 0, 0, 0, 0, 0, 10, 0, 10), got.req)
         }
     }
@@ -228,6 +228,15 @@ class RfbClientTest {
         assertEquals("cursor 2 2 1 1", it.events.until("cursor"))
         assertArrayEquals(intArrayOf(argb(RED), 0, 0, argb(0xffffff)), it.events.cursor)
         it.events.until("bell")
+    }
+
+    @Test fun cursorPositionFromServer() = check({
+        hello(8, 8)
+        update(hdr(5, 3, 0, 0, 0x574d5666))
+        while (true) u8()
+    }) {
+        assertEquals("cursorpos 5 3", it.events.until("cursorpos"))
+        it.events.until("frame")
     }
 
     @Test fun desktopSizeAndFollowUpFullRequest() {

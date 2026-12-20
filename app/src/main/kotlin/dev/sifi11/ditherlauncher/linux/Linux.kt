@@ -134,6 +134,9 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
         asset("guest/etc/dpkg.cfg", "/etc/dpkg/dpkg.cfg.d/99dither", 0x1A4)
         asset("guest/etc/profile.sh", "/etc/profile.d/dither.sh", 0x1A4)
         asset("guest/etc/openbox.xml", "/etc/dither/openbox.xml", 0x1A4)
+        // Chromium has to run without its sandbox here; the policy drops the bar that warns about it.
+        asset("guest/etc/chromium.sh", "/etc/chromium.d/dither", 0x1A4)
+        asset("guest/etc/chromium-policy.json", "/etc/chromium/policies/managed/dither.json", 0x1A4)
         // Only files: a stray folder (a Python __pycache__, say) would stop everything after it being copied.
         context.assets.list("guest/bin")!!.filter { context.assets.list("guest/bin/$it").isNullOrEmpty() }
             .forEach { asset("guest/bin/$it", "/usr/local/bin/$it", 0x1ED) }
@@ -165,7 +168,8 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
             Os.chmod(file.path, mode)
         }
         rewrite(passwd, "dither:x:1000:1000:Dither:/home/dither:/bin/bash")
-        rewrite(paths.host("/etc/shadow"), "dither:*:20000:0:99999:7:::", 0x1A0)
+        // An empty password, not a locked one: sudo asks for none, and anything that does ask takes Enter.
+        rewrite(paths.host("/etc/shadow"), "dither::20000:0:99999:7:::", 0x1A0)
         val group = paths.host("/etc/group")
         rewrite(group, "dither:x:1000:")
         // The app's real Android groups show up in `id`; give them names so tools don't complain.

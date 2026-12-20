@@ -51,6 +51,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
         },
         // Ubuntu's chromium-browser is a stub for the snap, and that snap now needs Ubuntu 26.04's
         // libraries. xtradeb builds Chromium for 24.04 (arm64 and amd64); only Chromium is taken from there.
+        // Its --no-sandbox comes from /etc/chromium.d/dither, which Linux.configure() keeps in place.
         apt("chromium", "Chromium", "The open-source browser Chrome is built on; runs without its sandbox here", LinuxKind.Gui, "/usr/bin/chromium") {
             """
             install -d -m 0755 /etc/apt/keyrings
@@ -59,10 +60,6 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
             printf 'Package: *\nPin: release o=LP-PPA-xtradeb-apps\nPin-Priority: 100\n\nPackage: chromium chromium-*\nPin: release o=LP-PPA-xtradeb-apps\nPin-Priority: 1000\n' >/etc/apt/preferences.d/xtradeb-chromium
             apt-get update
             apt-get install -y chromium
-            # proot has no user namespaces for Chromium's sandbox. The first-run window is wider
-            # than a phone held upright, so it goes too.
-            install -d /etc/chromium.d
-            echo 'export CHROMIUM_FLAGS="${'$'}CHROMIUM_FLAGS --no-sandbox --no-first-run"' >/etc/chromium.d/dither
             """
         },
         apt("code", "Visual Studio Code", "Microsoft's editor; runs without its sandbox here", LinuxKind.Gui, "/usr/bin/code") {
