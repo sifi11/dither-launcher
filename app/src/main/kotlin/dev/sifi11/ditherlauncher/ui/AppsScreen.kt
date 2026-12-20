@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -651,18 +650,14 @@ private fun MenuTile(app: DitherApp, entry: AppEntry, items: List<MenuItem>, onO
 
 /** What can be done with an app wherever it's shown. */
 private fun appMenu(app: DitherApp, entry: AppEntry): List<MenuItem> = buildList {
-    val pinned = entry.key in app.settings.list(app.settings.dock)
-    add(MenuItem(if (pinned) "Remove from dock" else "Add to dock", Icons.Rounded.Star, selected = pinned) {
-        val dock = app.settings.list(app.settings.dock)
-        app.settings.dock = (if (pinned) dock - entry.key else (dock + entry.key).takeLast(5)).joinToString("\n")
-    })
-    if (entry is AppEntry.Android) {
-        add(MenuItem("App info", Icons.Rounded.Info) { app.apps.appInfo(entry) })
-        add(MenuItem("Hide", Icons.Rounded.Delete) {
-            app.settings.hidden = (app.settings.list(app.settings.hidden) + entry.key).joinToString("\n")
-            app.savePage(AppPage.remove(app.pageCells(), entry.key))
-        })
-        add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.apps.uninstall(entry) })
+    when (entry) {
+        is AppEntry.Android -> {
+            add(MenuItem("App info", Icons.Rounded.Info) { app.apps.appInfo(entry) })
+            add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.apps.uninstall(entry) })
+        }
+        is AppEntry.Linux -> if (!entry.terminal) {
+            add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.store.uninstall(entry) })
+        }
     }
 }
 
