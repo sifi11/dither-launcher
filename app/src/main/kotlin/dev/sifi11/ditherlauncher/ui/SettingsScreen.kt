@@ -162,6 +162,16 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
                     },
                 )
             }
+            item {
+                Toggle(
+                    "Pause Linux while the screen is off",
+                    "Terminals and Linux apps stop a minute after the screen goes off and carry on when it's back. Agent tasks and installs keep running.",
+                    s.pauseWhenScreenOff,
+                ) {
+                    s.pauseWhenScreenOff = it
+                    app.freezer.update()
+                }
+            }
             item { SectionHeader("Updates") }
             item { UpdateRow(app.updater) }
             if (KeyboardLink.installed(context) != null) item { UpdateRow(app.keyboardUpdater) }

@@ -104,6 +104,8 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
      */
     fun stop(process: Process) {
         val pid = pidOf(process)
+        // A proot paused with the screen off ([Freezer]) would only see SIGABRT once continued.
+        if (pid != null) runCatching { Os.kill(pid, OsConstants.SIGCONT) }
         if (pid == null || runCatching { Os.kill(pid, OsConstants.SIGABRT) }.isFailure) {
             if (process.isAlive) Log.w("DitherGuest", "Couldn't ask proot to stop; killing it")
             process.destroyForcibly()
@@ -118,7 +120,7 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
 }
 
 /** Process.pid() isn't in every Android we run on, but they all name the pid in toString(). */
-private fun pidOf(process: Process): Int? = if (process.isAlive) pidIn(process.toString()) else null
+internal fun pidOf(process: Process): Int? = if (process.isAlive) pidIn(process.toString()) else null
 
 internal fun pidIn(description: String): Int? =
     Regex("""\bpid=(\d+)""").find(description)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 1 }

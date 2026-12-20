@@ -1,0 +1,36 @@
+package dev.sifi11.ditherlauncher
+
+import dev.sifi11.ditherlauncher.linux.Freezer
+import dev.sifi11.ditherlauncher.linux.Freezer.Proc
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class FreezerTest {
+    @Test fun readsParentAndTracerFromStatus() {
+        val status = "Name:\tbash\nUmask:\t0077\nState:\tS (sleeping)\nTgid:\t812\nPid:\t812\nPPid:\t800\nTracerPid:\t800\nUid:\t10234\n"
+        assertEquals(Proc(812, 800, 800), Freezer.Proc.parse(812, status))
+        assertEquals(Proc(5, 1, 0), Freezer.Proc.parse(5, "PPid:\t1\nTracerPid:\t0\n"))
+        assertNull(Freezer.Proc.parse(5, "Name:\tgone\n"))
+    }
+
+    @Test fun findsEverythingInOneProotAndNothingElse() {
+        val processes = listOf(
+            Proc(100, 1, 0), // the launcher
+            Proc(800, 100, 0), // a terminal's proot
+            Proc(812, 800, 800), // its bash
+            Proc(813, 812, 800), // htop
+            Proc(900, 1, 800), // a daemon whose parent left: still traced
+            Proc(901, 900, 800),
+            Proc(950, 100, 0), // the display's proot
+            Proc(951, 950, 950), // Xvnc
+        )
+        assertEquals(setOf(812, 813, 900, 901), Freezer.members(800, processes).toSet())
+        assertEquals(listOf(951), Freezer.members(950, processes))
+    }
+
+    @Test fun neverIncludesProotItselfOrInit() {
+        val processes = listOf(Proc(1, 0, 0), Proc(800, 1, 0), Proc(801, 800, 800))
+        assertEquals(listOf(801), Freezer.members(800, processes))
+    }
+}

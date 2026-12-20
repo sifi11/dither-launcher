@@ -42,6 +42,8 @@ class Settings(context: Context) {
     var terminalTextSp by float("terminalTextSp", 13f)
     /** Linux GUI apps open as their own Android tasks, each with a card in Recents, instead of on the shared Linux display. */
     var linuxAppWindows by bool("linuxAppWindows", true)
+    /** Terminals and Linux apps pause a minute after the screen goes off, unless a task is running. */
+    var pauseWhenScreenOff by bool("pauseWhenScreenOff", true)
 
     /** Look for new releases on GitHub now and then. */
     var checkUpdates by bool("checkUpdates", true)

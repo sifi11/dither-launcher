@@ -265,6 +265,8 @@ public final class TerminalSession extends TerminalOutput {
      */
     public void finishIfRunning() {
         if (!isRunning()) return;
+        // Continued first, in case the launcher paused it while the screen was off.
+        signal(OsConstants.SIGCONT);
         signal(OsConstants.SIGABRT);
         mMainThreadHandler.postDelayed(() -> {
             if (isRunning()) signal(OsConstants.SIGKILL);
@@ -277,6 +279,11 @@ public final class TerminalSession extends TerminalOutput {
         } catch (ErrnoException e) {
             Logger.logWarn(mClient, LOG_TAG, "Failed sending signal " + signal + ": " + e.getMessage());
         }
+    }
+
+    /** The process id of the shell (here, its proot): 0 before it starts, -1 once it has exited. */
+    public synchronized int getPid() {
+        return mShellPid;
     }
 
     /** Cleanup resources when the process exits. */
