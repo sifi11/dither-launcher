@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +51,7 @@ import dev.sifi11.ditherlauncher.display.FramebufferView
 import dev.sifi11.ditherlauncher.display.WindowSlot
 import dev.sifi11.ditherlauncher.ui.DisplayKeys
 import dev.sifi11.ditherlauncher.ui.Glyphs
+import dev.sifi11.ditherlauncher.ui.keyboardPadding
 
 /**
  * One Linux app as an Android app: its own task, with its name and icon in Recents. It shows the
@@ -148,7 +148,7 @@ class LinuxWindowActivity : ComponentActivity() {
         val s = app.settings
         var sticky by remember { mutableIntStateOf(0) }
         var current by remember { mutableStateOf<FramebufferView?>(null) }
-        Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().keyboardPadding().navigationBarsPadding()) {
             AndroidView(
                 factory = { FramebufferView(it, app.display).also { v -> view = v; current = v } },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -160,7 +160,7 @@ class LinuxWindowActivity : ComponentActivity() {
                 onRelease = { v -> if (view === v) view = null },
             )
             Row(Modifier.fillMaxWidth().background(Dither.colors.surface), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                CircleIconButton(Glyphs.Keyboard, "Keyboard", { current?.showKeyboard() })
+                CircleIconButton(Glyphs.Keyboard, "Keyboard", { current?.toggleKeyboard() })
                 CircleIconButton(
                     if (s.displayTrackpad) Glyphs.Trackpad else Glyphs.Touch,
                     if (s.displayTrackpad) "Trackpad mode" else "Touch mode",
