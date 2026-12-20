@@ -11,6 +11,7 @@ import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
+import dev.sifi11.ditherlauncher.linux.pidOf
 import dev.sifi11.rfb.RfbClient
 import dev.sifi11.rfb.RfbListener
 import java.io.File
@@ -63,6 +64,8 @@ class Display(private val context: Context, private val linux: Linux, private va
     private val socketFile get() = File(linux.paths.run, "vnc.sock")
     private val pending = ArrayList<Launch>()
     private var watcher: Process? = null
+    /** Programs started on the display, until they exit. */
+    private val programs = HashSet<Process>()
     private val _windows = MutableStateFlow<List<LinuxWindow>>(emptyList())
     /** The windows open on the display, kept current while it runs. */
     val windowList: StateFlow<List<LinuxWindow>> = _windows.asStateFlow()
@@ -267,13 +270,18 @@ class Display(private val context: Context, private val linux: Linux, private va
     private fun spawn(launch: Launch) {
         scope.launch(Dispatchers.IO) {
             val process = linux.guest.start(listOf("/usr/local/lib/dither/gui.sh") + launch.argv, GuestUser.Dither, launch.cwd)
+            synchronized(programs) { programs += process }
             thread(name = "gui-app", isDaemon = true) {
                 runCatching { val b = ByteArray(4096); while (process.inputStream.read(b) >= 0) Unit }
                 val code = process.waitFor()
+                synchronized(programs) { programs -= process }
                 launch.onExit?.let { scope.launch { it(code) } }
             }
         }
     }
+
+    /** The proots running the display, its window list and the programs on it, for [dev.sifi11.ditherlauncher.linux.Freezer]. */
+    fun pids(): List<Int> = (listOfNotNull(server, watcher) + synchronized(programs) { programs.toList() }).mapNotNull(::pidOf)
 
     fun windows(): List<LinuxWindow> = if (_state.value == DisplayState.Running) _windows.value else emptyList()
 

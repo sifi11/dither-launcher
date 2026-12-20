@@ -73,6 +73,9 @@ class Terminals(private val context: Context, private val linux: Linux) {
 
     fun get(id: Int) = tabs.firstOrNull { it.id == id }
 
+    /** The proot behind each tab that's still running. */
+    fun pids(): List<Int> = tabs.filter { !it.finished }.map { it.session.pid }.filter { it > 1 }
+
     fun refreshColors() = tabs.forEach { runCatching { it.session.refreshColors() } }
 
     private inner class Client(private val tab: TermTab) : TerminalSessionClient {

@@ -265,6 +265,8 @@ public final class TerminalSession extends TerminalOutput {
      */
     public void finishIfRunning() {
         if (!isRunning()) return;
+        // Continued first, in case the launcher paused it while the screen was off.
+        signal(OsConstants.SIGCONT);
         signal(OsConstants.SIGABRT);
         mMainThreadHandler.postDelayed(() -> {
             if (isRunning()) signal(OsConstants.SIGKILL);

@@ -30,6 +30,7 @@ import dev.sifi11.ditherlauncher.display.AppWindows
 import dev.sifi11.ditherlauncher.display.Display
 import dev.sifi11.ditherlauncher.home.Card
 import dev.sifi11.ditherlauncher.home.Cards
+import dev.sifi11.ditherlauncher.linux.Freezer
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import dev.sifi11.ditherlauncher.linux.LinuxState
@@ -59,6 +60,7 @@ class DitherApp : Application() {
     lateinit var terminals: Terminals private set
     lateinit var display: Display private set
     lateinit var appWindows: AppWindows private set
+    lateinit var freezer: Freezer private set
     lateinit var updater: Updater private set
     /** Dither Keyboard has no internet access, so the launcher updates it too. */
     lateinit var keyboardUpdater: Updater private set
@@ -85,6 +87,8 @@ class DitherApp : Application() {
         terminals = Terminals(this, linux)
         display = Display(this, linux, scope)
         appWindows = AppWindows(this, display, apps, settings, scope)
+        freezer = Freezer(this, scope, { settings.pauseWhenScreenOff }) { terminals.pids() + display.pids() }
+        freezer.start()
         updater = Updater(this, UpdateTarget(
             "Dither Launcher", "dither-launcher", { packageName }, { settings.lastUpdateCheck }, { settings.lastUpdateCheck = it },
             found = { version ->
