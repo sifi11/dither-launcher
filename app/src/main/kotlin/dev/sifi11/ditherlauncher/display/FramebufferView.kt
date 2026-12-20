@@ -11,20 +11,25 @@ import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import dev.sifi11.rfb.RfbClient
 import dev.sifi11.rfb.RfbListener
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
  * Shows the Linux display and turns touches and keys into X input. One Linux pixel is drawn as
  * [scale] phone pixels, and the Linux screen is resized to fill the view.
  *
- * Touch mode: tap clicks, long press right-clicks, drag drags, two fingers scroll.
+ * Touch mode, as on any Android app: tap clicks, dragging scrolls, long press right-clicks, and
+ * long press then drag drags (to select text or move things). Two fingers scroll too.
  * Trackpad mode: the finger moves a cursor; tap clicks, two-finger tap right-clicks.
  */
 @SuppressLint("ViewConstructor")
@@ -109,7 +114,8 @@ class FramebufferView(context: Context, private val display: Display) : View(con
         display.startWidth = w
         display.startHeight = h
         display.dpi = (resources.displayMetrics.densityDpi / scale).roundToInt().coerceIn(72, 240)
-        if (w != fbWidth || h != fbHeight) client?.requestResize(w, h)
+        // Always: the client skips a size it already has, and knows of one still on its way.
+        client?.requestResize(w, h)
     }
 
     // RfbListener: called on the connection's reader thread.
@@ -122,7 +128,12 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     override fun onResize(width: Int, height: Int) = synchronized(lock) {
         fbWidth = width
         fbHeight = height
-        bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val old = bitmap
+        // The last picture stays until the apps have drawn at the new size, rather than a blank flash.
+        if (old == null || old.width != width || old.height != height) {
+            bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                .also { new -> old?.let { Canvas(new).drawBitmap(it, 0f, 0f, null) } }
+        }
         if (pixels.size < width * height) pixels = IntArray(width * height)
     }
 
@@ -156,6 +167,8 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     override fun onDisconnected(cause: Throwable?) = postInvalidate()
 
     override fun onDraw(canvas: Canvas) {
+        // Until the display has shrunk to make room for the keyboard, its picture is taller than the view.
+        canvas.clipRect(0, 0, width, height)
         synchronized(lock) {
             val bmp = bitmap ?: return
             src.set(0, 0, bmp.width, bmp.height)
@@ -187,8 +200,18 @@ class FramebufferView(context: Context, private val display: Display) : View(con
         send(buttons)
     }
 
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val scrollStep = 28 * resources.displayMetrics.density
     private var dragging = false
+    /** Two fingers are down, or were in this touch. */
     private var scrolling = false
+    /** One finger scrolls, in touch mode. */
+    private var panning = false
+    /** The finger was held still: lifting it right-clicks, moving it drags. */
+    private var held = false
+    private var scrollRemainderX = 0f
+    private var tapX = 0f
+    private var tapY = 0f
     private var scrollRemainder = 0f
     private var lastTwoY = 0f
     private var lastTwoX = 0f
@@ -199,24 +222,34 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
 
-        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            if (!trackpad) moveTo(e)
-            click(1)
+        // Clicks as the finger lifts, without waiting to see whether a second tap follows.
+        override fun onSingleTapUp(e: MotionEvent): Boolean {
+            tap(e)
             return true
         }
 
-        override fun onDoubleTap(e: MotionEvent): Boolean {
+        // The second tap of a double tap. X programs only take two clicks for a double click when
+        // they're within a few pixels, closer than fingers land, so it goes where the first did.
+        // Quick taps on two different things, like a calculator's keys, stay two clicks.
+        override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked != MotionEvent.ACTION_UP || dragging || panning || held || scrolling) return true
+            val near = DOUBLE_TAP_REACH * resources.displayMetrics.density
+            if (abs(e.x - tapX) <= near && abs(e.y - tapY) <= near) click(1) else tap(e)
+            return true
+        }
+
+        private fun tap(e: MotionEvent) {
+            tapX = e.x
+            tapY = e.y
             if (!trackpad) moveTo(e)
             click(1)
-            click(1)
-            return true
         }
 
         override fun onLongPress(e: MotionEvent) {
-            if (dragging || scrolling) return
+            if (dragging || scrolling || panning) return
             if (!trackpad) moveTo(e)
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            click(4)
+            if (trackpad) click(4) else held = true
         }
     }).apply { setIsLongpressEnabled(true) }
 
@@ -236,19 +269,35 @@ class FramebufferView(context: Context, private val display: Display) : View(con
                 lastX = event.x
                 lastY = event.y
                 dragging = false
+                panning = false
+                held = false
             }
             MotionEvent.ACTION_MOVE -> {
-                val slop = 12 * resources.displayMetrics.density
-                if (!dragging && (abs(event.x - lastX) > slop || abs(event.y - lastY) > slop)) {
-                    dragging = true
+                val moved = hypot(event.x - lastX, event.y - lastY) > touchSlop
+                if (!dragging && !panning && moved) {
                     if (!trackpad) {
                         pointerX = remoteX(lastX)
                         pointerY = remoteY(lastY)
-                        buttons = 1
+                    }
+                    if (trackpad || held) {
+                        dragging = true
+                        if (!trackpad) {
+                            buttons = 1
+                            send()
+                        }
+                    } else {
+                        // The wheel turns under the finger's first spot, so that's what scrolls.
+                        panning = true
+                        scrollRemainder = 0f
+                        scrollRemainderX = 0f
                         send()
                     }
                 }
-                if (dragging) {
+                if (panning) {
+                    scrollBy(lastX - event.x, lastY - event.y)
+                    lastX = event.x
+                    lastY = event.y
+                } else if (dragging) {
                     if (trackpad) {
                         pointerX = (pointerX + (event.x - lastX) / scale * 1.4f).roundToInt().coerceIn(0, fbWidth - 1)
                         pointerY = (pointerY + (event.y - lastY) / scale * 1.4f).roundToInt().coerceIn(0, fbHeight - 1)
@@ -266,11 +315,29 @@ class FramebufferView(context: Context, private val display: Display) : View(con
                     moveTo(event)
                     buttons = 0
                     send()
+                } else if (held && event.actionMasked == MotionEvent.ACTION_UP) {
+                    click(4)
                 }
                 dragging = false
+                panning = false
+                held = false
             }
         }
         return true
+    }
+
+    /** Turns the wheel for a finger that moved by this much, in phone pixels. */
+    private fun scrollBy(dx: Float, dy: Float) {
+        scrollRemainder += dy
+        scrollRemainderX += dx
+        while (abs(scrollRemainder) >= scrollStep) {
+            click(if (scrollRemainder > 0) 16 else 8) // Wheel down is button 5, up is 4.
+            scrollRemainder -= if (scrollRemainder > 0) scrollStep else -scrollStep
+        }
+        while (abs(scrollRemainderX) >= scrollStep) {
+            click(if (scrollRemainderX > 0) 64 else 32) // Right is button 7, left is 6.
+            scrollRemainderX -= if (scrollRemainderX > 0) scrollStep else -scrollStep
+        }
     }
 
     private fun twoFingers(event: MotionEvent): Boolean {
@@ -282,22 +349,25 @@ class FramebufferView(context: Context, private val display: Display) : View(con
                     buttons = 0
                     send()
                 }
+                // The first finger is no tap or long press any more.
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                gestures.onTouchEvent(cancel)
+                cancel.recycle()
                 scrolling = true
+                panning = false
+                held = false
                 twoFingerMoved = false
                 lastTwoY = y
                 lastTwoX = x
                 scrollRemainder = 0f
+                scrollRemainderX = 0f
             }
-            MotionEvent.ACTION_MOVE -> {
-                val step = 28 * resources.displayMetrics.density
-                scrollRemainder += lastTwoY - y
+            // With one finger left the middle would jump to it, so scrolling ends with the first to lift.
+            MotionEvent.ACTION_MOVE -> if (event.pointerCount >= 2) {
+                scrollBy(lastTwoX - x, lastTwoY - y)
                 if (abs(lastTwoY - y) > 2 || abs(lastTwoX - x) > 2) twoFingerMoved = true
                 lastTwoY = y
                 lastTwoX = x
-                while (abs(scrollRemainder) >= step) {
-                    click(if (scrollRemainder > 0) 16 else 8) // Wheel down is button 5, up is 4.
-                    scrollRemainder -= if (scrollRemainder > 0) step else -step
-                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (trackpad && !twoFingerMoved) click(4)
@@ -313,6 +383,15 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     fun showKeyboard() {
         requestFocus()
         context.getSystemService(InputMethodManager::class.java).showSoftInput(this, 0)
+    }
+
+    /** Shows the keyboard, or puts it away if it's up. */
+    fun toggleKeyboard() {
+        if (ViewCompat.getRootWindowInsets(this)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+            context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(windowToken, 0)
+        } else {
+            showKeyboard()
+        }
     }
 
     override fun onCheckIsTextEditor() = true
@@ -391,6 +470,9 @@ class FramebufferView(context: Context, private val display: Display) : View(con
     }
 
     companion object {
+        /** How far apart, in dp, the taps of a double tap may land. */
+        private const val DOUBLE_TAP_REACH = 24
+
         const val BACKSPACE = 0xff08
         const val TAB = 0xff09
         const val RETURN = 0xff0d

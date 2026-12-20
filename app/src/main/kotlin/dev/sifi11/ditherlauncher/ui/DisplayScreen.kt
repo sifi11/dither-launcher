@@ -6,15 +6,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,7 +66,7 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { if (state == DisplayState.Stopped && app.linux.ready) display.start() }
 
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().imePadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().keyboardPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Home) })
             Text("Linux display", Modifier.weight(1f).padding(start = 4.dp), style = Dither.type.bodyStrong, color = colors.text)
@@ -73,7 +76,7 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
                 if (app.settings.displayTrackpad) "Trackpad mode" else "Touch mode",
                 { app.settings.displayTrackpad = !app.settings.displayTrackpad },
             )
-            CircleIconButton(Glyphs.Keyboard, "Keyboard", { view?.showKeyboard() }, enabled = state == DisplayState.Running)
+            CircleIconButton(Glyphs.Keyboard, "Keyboard", { view?.toggleKeyboard() }, enabled = state == DisplayState.Running)
             CircleIconButton(Glyphs.Power, "Stop the display", { display.stop() }, enabled = state == DisplayState.Running)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -116,6 +119,15 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
         }
     }
 }
+
+/**
+ * Room for the keyboard where it will end up, rather than for each frame of its slide as imePadding
+ * makes. The Linux display is as big as its view, and every new size makes the apps on it lay out
+ * and draw again: following the slide did that some 15 times whenever the keyboard came or went.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Modifier.keyboardPadding(): Modifier = windowInsetsPadding(WindowInsets.imeAnimationTarget)
 
 /** The keys a phone keyboard lacks, for the Linux display and Linux app windows. */
 @Composable

@@ -82,6 +82,9 @@ class RfbClient(
     private var extResize = false
     private var wantW = 0
     private var wantH = 0
+    private var sentW = 0
+    private var sentH = 0
+    private var resizing = false // a request is with the server; guarded by resizeLock, like the rest
     @Volatile private var screenId = 0
 
     @Volatile private var extClipboard = false
@@ -103,11 +106,16 @@ class RfbClient(
         enqueue(K_PLAIN, 0, ByteBuffer.allocate(8).put(4).put(if (down) 1 else 0).putShort(0).putInt(keysym).array())
     }
 
+    /**
+     * Asks for a screen of this size. Every resize makes each app on the display lay out and draw
+     * again, so only one is asked for at a time: sizes asked for meanwhile wait for the answer,
+     * and then only the last one is sent.
+     */
     fun requestResize(width: Int, height: Int) {
         if (width !in 1..MAX_DIM || height !in 1..MAX_DIM || width * height > MAX_AREA) return
         synchronized(resizeLock) {
             wantW = width; wantH = height
-            if (extResize) sendResize()
+            if (extResize && !resizing && (width != framebuffer.width || height != framebuffer.height)) sendResize()
         }
     }
 
@@ -318,7 +326,9 @@ class RfbClient(
                     // x = reason (0 server, 1 us, 2 other client), y = status for our own requests
                     if (!(x == 1 && y != 0) && (w != fb.width || h != fb.height)) { resize(w, h); fullRefresh = true }
                     synchronized(resizeLock) {
+                        if (x == 1) resizing = false
                         if (!extResize) { extResize = true; if (wantW > 0) sendResize() }
+                        else if (x == 1 && wantW > 0 && (wantW != sentW || wantH != sentH)) sendResize()
                     }
                 }
                 ENC_LAST_RECT -> break
@@ -349,6 +359,8 @@ class RfbClient(
     }
 
     private fun sendResize() { // called with resizeLock held
+        sentW = wantW; sentH = wantH
+        resizing = true
         val b = ByteBuffer.allocate(24).put(251.toByte()).put(0).putShort(wantW.toShort()).putShort(wantH.toShort())
             .put(1).put(0).putInt(screenId).putShort(0).putShort(0).putShort(wantW.toShort()).putShort(wantH.toShort()).putInt(0)
         enqueue(K_RESIZE, 0, b.array())

@@ -289,6 +289,61 @@ class RfbClientTest {
         }
     }
 
+    /** Reads client messages up to the next SetDesktopSize and returns the size it asks for. */
+    private fun Srv.resizeRequest(): String {
+        while (true) when (val type = u8()) {
+            3 -> bytes(9)
+            251 -> { bytes(1); val size = "${u16()}x${u16()}"; bytes(18); return size }
+            else -> error("unexpected message $type")
+        }
+    }
+
+    @Test fun resizesWaitForTheAnswerAndOnlyTheLastIsSent() {
+        val got = java.util.concurrent.LinkedBlockingQueue<String>()
+        val answer = CountDownLatch(1)
+        session {
+            hello(4, 4)
+            update(extSize(0, 0, 4, 4))
+            got.add(resizeRequest())
+            answer.await()
+            update(extSize(1, 0, 4, 9))
+            got.add(resizeRequest())
+            update(extSize(1, 0, 4, 4))
+            while (true) u8()
+        }.use {
+            it.events.until("frame")
+            it.client.requestResize(4, 9)
+            assertEquals("4x9", got.poll(10, TimeUnit.SECONDS))
+            // The keyboard closes again before the server has answered: back to the size it still has.
+            it.client.requestResize(4, 7)
+            it.client.requestResize(4, 5)
+            it.client.requestResize(4, 4)
+            answer.countDown()
+            assertEquals("4x4", got.poll(10, TimeUnit.SECONDS))
+            assertEquals("resize 4 9", it.events.until("resize"))
+            assertEquals("resize 4 4", it.events.until("resize"))
+        }
+    }
+
+    @Test fun refusedResizeIsNotRepeated() {
+        val got = java.util.concurrent.LinkedBlockingQueue<String>()
+        session {
+            hello(4, 4)
+            update(extSize(0, 0, 4, 4))
+            got.add(resizeRequest())
+            update(extSize(1, 3, 4, 4))
+            got.add(resizeRequest())
+            while (true) u8()
+        }.use {
+            it.events.until("frame")
+            it.client.requestResize(4, 9)
+            assertEquals("4x9", got.poll(10, TimeUnit.SECONDS))
+            it.events.until("frame")
+            it.client.requestResize(4, 8)
+            assertEquals("4x8", got.poll(10, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun failedResizeKeepsOldSize() = check({
         hello(4, 4)
         update(extSize(0, 0, 4, 4))
