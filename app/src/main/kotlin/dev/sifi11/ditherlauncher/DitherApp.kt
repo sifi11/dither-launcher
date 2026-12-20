@@ -41,6 +41,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
@@ -64,8 +65,8 @@ class DitherApp : Application() {
     private lateinit var bridge: Bridge
 
     /** True while any of the launcher's screens is visible. */
-    @Volatile var foreground = false
-        private set
+    val visible = MutableStateFlow(false)
+    val foreground get() = visible.value
 
     override fun onCreate() {
         super.onCreate()
@@ -124,7 +125,7 @@ class DitherApp : Application() {
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
-                foreground = true
+                visible.value = true
                 // Anything that started while the launcher was in the background is kept alive from now on.
                 LinuxService.update(this@DitherApp)
                 agents.refresh()
@@ -134,7 +135,7 @@ class DitherApp : Application() {
             }
 
             override fun onStop(owner: LifecycleOwner) {
-                foreground = false
+                visible.value = false
             }
         })
 

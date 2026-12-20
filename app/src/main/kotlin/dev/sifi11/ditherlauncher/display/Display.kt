@@ -57,6 +57,7 @@ class Display(private val context: Context, private val linux: Linux, private va
         private set
     /** Whoever draws the framebuffer; set by the view while it's on screen. */
     @Volatile var sink: RfbListener? = null
+    private val viewers = HashSet<Any>()
     private var server: Process? = null
     private var socket: LocalSocket? = null
     private val socketFile get() = File(linux.paths.run, "vnc.sock")
@@ -90,6 +91,15 @@ class Display(private val context: Context, private val linux: Linux, private va
         pointerX = pointerX.coerceIn(0, (width - 1).coerceAtLeast(0))
         pointerY = pointerY.coerceIn(0, (height - 1).coerceAtLeast(0))
         sendPointer()
+    }
+
+    /**
+     * Says whether [view] can be seen. While none can, the display isn't asked for pictures: a page
+     * that animates in a Linux browser would otherwise be encoded, sent and decoded with the screen off.
+     */
+    fun viewing(view: Any, visible: Boolean) = synchronized(viewers) {
+        if (visible) viewers.add(view) else viewers.remove(view)
+        client?.setPaused(viewers.isEmpty())
     }
 
     /** The size to start at, in Linux pixels; the view asks for its own once it's laid out. */
@@ -177,7 +187,10 @@ class Display(private val context: Context, private val linux: Linux, private va
                 if (client != null) scope.launch { stopped(cause?.message) }
             }
         }, onClose = { runCatching { socket.close() } })
-        this.client = client
+        synchronized(viewers) {
+            this.client = client
+            client.setPaused(viewers.isEmpty())
+        }
         client.start()
     }
 
@@ -215,13 +228,13 @@ class Display(private val context: Context, private val linux: Linux, private va
     }
 
     private fun stopped(error: String?) {
-        watcher?.destroyForcibly()
+        watcher?.let(linux.guest::stop)
         watcher = null
         _windows.value = emptyList()
         client = null
         runCatching { socket?.close() }
         socket = null
-        server?.destroyForcibly()
+        server?.let(linux.guest::stop)
         server = null
         Keepalive.release("Linux display#display")
         _state.value = if (error == null) DisplayState.Stopped else DisplayState.Failed(error)

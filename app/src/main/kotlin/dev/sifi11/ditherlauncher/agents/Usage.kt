@@ -2,6 +2,7 @@ package dev.sifi11.ditherlauncher.agents
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
+import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import java.io.File
@@ -307,7 +308,8 @@ class Usage(context: Context, private val linux: Linux, private val agents: Agen
             runCatching { file.writeText(ledger.toString()) }
             reports[spec.id]?.let { reports[spec.id] = counted(spec.id, it) }
         }
-        refresh(spec, maxAge = 60_000)
+        // Asking starts the whole agent again. In the background that can wait until someone will see the answer.
+        if (DitherApp.instance.foreground) refresh(spec, maxAge = 60_000) else asked.remove(spec.id)
     }
 
     private fun counted(id: String, report: UsageReport): UsageReport {

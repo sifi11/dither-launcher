@@ -107,6 +107,48 @@ class RfbClientTest {
             .use { assertTrue(it.expectFailure().message!!.contains("go away")) }
     }
 
+    // ---- pausing ----
+
+    @Test fun asksForNothingWhilePaused() {
+        val paused = CountDownLatch(1)
+        val asked = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        session {
+            hello(4, 4)
+            check(paused.await(10, TimeUnit.SECONDS))
+            update(hdr(0, 0, 1, 1, 0) + px(RED))
+            while (true) asked.add(readRequest())
+        }.use {
+            it.events.expect("connected 4 4 test")
+            it.client.setPaused(true)
+            paused.countDown()
+            it.events.until("frame")
+            assertNull(asked.poll(300, TimeUnit.MILLISECONDS))
+            it.client.setPaused(false)
+            assertEquals(true, asked.poll(10, TimeUnit.SECONDS))
+            // Once, however often it's told.
+            it.client.setPaused(false)
+            assertNull(asked.poll(300, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test fun resizeWhilePausedAsksForEverythingAfter() {
+        val paused = CountDownLatch(1)
+        val asked = java.util.concurrent.LinkedBlockingQueue<Boolean>()
+        session {
+            hello(4, 4)
+            check(paused.await(10, TimeUnit.SECONDS))
+            update(hdr(0, 0, 8, 6, -223))
+            while (true) asked.add(readRequest())
+        }.use {
+            it.events.expect("connected 4 4 test")
+            it.client.setPaused(true)
+            paused.countDown()
+            it.events.until("frame")
+            it.client.setPaused(false)
+            assertEquals(false, asked.poll(10, TimeUnit.SECONDS))
+        }
+    }
+
     // ---- encodings ----
 
     private fun check(script: Srv.() -> Unit, verify: (Session) -> Unit) = session(script = script).use(verify)

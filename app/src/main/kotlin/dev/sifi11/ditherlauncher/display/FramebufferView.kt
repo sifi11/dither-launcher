@@ -97,7 +97,14 @@ class FramebufferView(context: Context, private val display: Display) : View(con
         requestRemoteSize()
     }
 
+    // Also told when the activity stops, as when the screen turns off or another app comes forward.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        display.viewing(this, isVisible)
+    }
+
     override fun onDetachedFromWindow() {
+        display.viewing(this, false)
         if (display.sink === this) display.sink = null
         super.onDetachedFromWindow()
     }

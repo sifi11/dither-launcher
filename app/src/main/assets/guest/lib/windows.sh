@@ -11,7 +11,7 @@
 export DISPLAY=:1
 exec 3<&0
 
-declare -A kinds parents
+declare -A kinds parents titles
 last=""
 
 hex() { printf '0x%08x' "$(($1))" 2>/dev/null; }
@@ -37,13 +37,23 @@ describe() {
 
 snapshot() {
     local out="" id desk pid class host title
+    local -A open=()
     while read -r id desk pid class host title; do
         [[ $id == 0x* ]] || continue
         id=$(hex "$id")
         [[ -n ${kinds[$id]:-} ]] || describe "$id" || continue
+        open[$id]=1
+        # Says when the title changes, and ends with the window.
+        if [[ -z ${titles[$id]:-} ]]; then
+            xprop -spy -id "$id" _NET_WM_NAME WM_NAME >&4 2>/dev/null 3<&- &
+            titles[$id]=$!
+        fi
         title=${title//$'\t'/ }
         out+="$id"$'\t'"$pid"$'\t'"$class"$'\t'"${kinds[$id]}"$'\t'"${parents[$id]}"$'\t'"$title"$'\n'
     done < <(wmctrl -lpx 2>/dev/null)
+    for id in "${!titles[@]}"; do
+        [[ -n ${open[$id]:-} ]] || unset "titles[$id]" "kinds[$id]" "parents[$id]"
+    done
     if [[ $out != "$last" ]]; then
         last=$out
         printf '::windows::\n%s::end::\n' "$out"
@@ -59,8 +69,33 @@ while read -r command id <&3; do
     esac
 done &
 
-# The window manager updates _NET_CLIENT_LIST as windows come and go; titles are polled.
-{
-    xprop -root -spy _NET_CLIENT_LIST 2>/dev/null &
-    while sleep 2; do echo tick; done
-} | while read -r _; do snapshot; done
+# Everything below waits for X to say something changed; nothing runs while nothing does.
+events=$(mktemp -u "${TMPDIR:-/tmp}/dither-windows.XXXXXX")
+mkfifo -m 600 "$events" && exec 4<>"$events" || exit 1
+rm -f "$events"
+
+# xprop can't follow a property no program has named yet, and the window manager may still be starting.
+for _ in $(seq 60); do
+    [[ $(xprop -root _NET_CLIENT_LIST 2>/dev/null) == *"(WINDOW)"* ]] && break
+    sleep 0.5
+done
+
+# The window manager updates _NET_CLIENT_LIST as windows come and go.
+{ xprop -root -spy _NET_CLIENT_LIST 2>/dev/null; echo gone; } >&4 &
+snapshot
+while read -r event <&4; do
+    case $event in
+        gone) exit ;; # the display stopped
+        _NET_CLIENT_LIST*) ;;
+        *)
+            # A title. Some change many times a second (a spinner, a clock), so they're read at
+            # most every 2 seconds, unless a window comes or goes meanwhile.
+            until=$((SECONDS + 2))
+            while ((SECONDS < until)) && read -r -t $((until - SECONDS)) event <&4; do
+                [[ $event == _NET_CLIENT_LIST* ]] && break
+                [[ $event == gone ]] && exit
+            done
+            ;;
+    esac
+    snapshot
+done
