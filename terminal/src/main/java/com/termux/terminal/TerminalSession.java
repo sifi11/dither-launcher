@@ -281,11 +281,6 @@ public final class TerminalSession extends TerminalOutput {
         }
     }
 
-    /** The process id of the shell (here, its proot): 0 before it starts, -1 once it has exited. */
-    public synchronized int getPid() {
-        return mShellPid;
-    }
-
     /** Cleanup resources when the process exits. */
     void cleanupResources(int exitStatus) {
         synchronized (this) {
