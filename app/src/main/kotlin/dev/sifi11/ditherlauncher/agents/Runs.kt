@@ -167,7 +167,7 @@ class Runs(
         run.asides.add(aside)
         val command = AgentCatalog.fill(AgentCatalog.withFlags(AgentCatalog.named(side, session), spec.streamArgs + flags(run, spec)), question)
         val reason = "${spec.name} is answering#aside-${System.identityHashCode(aside)}"
-        Keepalive.hold(reason)
+        Keepalive.hold(reason, task = true)
         aside.job = scope.launch {
             val stream = AgentStream.of(spec.stream)
             var error: String? = null
@@ -231,7 +231,7 @@ class Runs(
         run.fresh = false
         save(run)
         val reason = "${spec.name} is working#run-${run.id}"
-        Keepalive.hold(reason)
+        Keepalive.hold(reason, task = true)
         run.job = scope.launch {
             var stream = AgentStream.of(spec.stream)
             var note: String? = null

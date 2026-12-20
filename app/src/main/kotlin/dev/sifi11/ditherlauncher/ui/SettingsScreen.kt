@@ -165,7 +165,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             item {
                 Toggle(
                     "Pause Linux while the screen is off",
-                    "Terminals and Linux apps stop a minute after the screen goes off and carry on when it's back. Agent tasks and installs keep running.",
+                    "Terminals and Linux apps stop a minute after the screen goes off and carry on when it's back, even while an agent works, so only the agent uses the battery. Agent tasks, agents in a terminal and installs keep running.",
                     s.pauseWhenScreenOff,
                 ) {
                     s.pauseWhenScreenOff = it

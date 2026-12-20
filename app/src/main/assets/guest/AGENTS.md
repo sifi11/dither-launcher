@@ -10,7 +10,8 @@ This is Ubuntu 24.04 running under proot inside an Android home-screen app, on t
 - The phone's own files are not mounted. Work in the current folder; tasks get a folder of their own under `~/tasks/`.
 - CPU and memory are a phone's: prefer light tools and avoid huge builds.
 - Terminals and Linux GUI apps pause a minute after the phone's screen goes off and carry on when it's back on
-  (the user can turn this off in Settings). Your own task keeps running.
+  (the user can turn this off in Settings), even while you work. Your own task keeps running. If you need the
+  Linux display or a terminal with the screen off, `dither gui` and `dither term` wake them for a while.
 - Node.js 24 is in `/usr/local`; `npm install -g` installs to `~/.local`. Python 3 is installed.
 
 ## Talking to the phone: `dither`

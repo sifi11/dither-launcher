@@ -37,6 +37,8 @@ class Commands(private val app: DitherApp) {
         if (command in controlling && !app.settings.bridgeControl) {
             return BridgeReply(403, "Agent control of the launcher is off (Settings > Agents > Let agents control the launcher).")
         }
+        // With the screen off an agent's task runs while the display and terminals are paused; these need them.
+        if (command in waking) app.freezer.wake()
         return try {
             when (command) {
                 "help", "--help", "-h" -> ok(HELP)
@@ -272,6 +274,7 @@ class Commands(private val app: DitherApp) {
 
     companion object {
         /** Commands that change something; the rest only read. */
+        private val waking = setOf("open", "gui", "term", "terminal")
         private val controlling = setOf("open", "url", "notify", "toast", "card", "copy", "share", "theme", "gui", "term", "terminal", "ask", "run", "home")
 
         val HELP = """
