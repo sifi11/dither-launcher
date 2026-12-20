@@ -87,7 +87,11 @@ class DitherApp : Application() {
         terminals = Terminals(this, linux)
         display = Display(this, linux, scope)
         appWindows = AppWindows(this, display, apps, settings, scope)
-        freezer = Freezer(this, scope, { settings.pauseWhenScreenOff }) { terminals.pids() + display.pids() }
+        freezer = Freezer(
+            this, scope, { settings.pauseWhenScreenOff },
+            roots = { terminals.pids() + display.pids() },
+            agents = { agents.catalog.map { it.bin } },
+        )
         freezer.start()
         updater = Updater(this, UpdateTarget(
             "Dither Launcher", "dither-launcher", { packageName }, { settings.lastUpdateCheck }, { settings.lastUpdateCheck = it },

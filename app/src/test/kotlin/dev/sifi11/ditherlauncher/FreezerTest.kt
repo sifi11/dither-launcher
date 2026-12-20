@@ -3,7 +3,9 @@ package dev.sifi11.ditherlauncher
 import dev.sifi11.ditherlauncher.linux.Freezer
 import dev.sifi11.ditherlauncher.linux.Freezer.Proc
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreezerTest {
@@ -32,5 +34,16 @@ class FreezerTest {
     @Test fun neverIncludesProotItselfOrInit() {
         val processes = listOf(Proc(1, 0, 0), Proc(800, 1, 0), Proc(801, 800, 800))
         assertEquals(listOf(801), Freezer.members(800, processes))
+    }
+
+    @Test fun recognisesAgentsRunDirectlyOrThroughAnInterpreter() {
+        val bins = setOf("claude", "codex", "cursor-agent")
+        assertTrue(Freezer.runsAgent(listOf("claude", "--resume"), bins))
+        assertTrue(Freezer.runsAgent(listOf("/home/dither/.local/bin/cursor-agent"), bins))
+        assertTrue(Freezer.runsAgent(listOf("node", "--no-warnings", "/home/dither/.local/bin/codex", "exec"), bins))
+        assertFalse(Freezer.runsAgent(listOf("vim", "claude"), bins))
+        assertFalse(Freezer.runsAgent(listOf("node", "server.js"), bins))
+        assertFalse(Freezer.runsAgent(listOf("bash"), bins))
+        assertFalse(Freezer.runsAgent(emptyList(), bins))
     }
 }
