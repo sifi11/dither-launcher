@@ -166,7 +166,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             item {
                 Toggle(
                     "Battery saver",
-                    "Still indicators, a 60 Hz screen, fewer redraws and a 30 fps Linux display. Linux pauses sooner, and its apps also pause a minute after you leave the launcher, unless an agent is working. An empty Linux display turns itself off.",
+                    "Still or slower indicators, a 60 Hz screen, fewer redraws and a 30 fps Linux display. Linux pauses sooner, and its apps also pause a minute after you leave the launcher, unless an agent is working. An empty Linux display turns itself off.",
                     s.batterySaver,
                 ) {
                     s.batterySaver = it
