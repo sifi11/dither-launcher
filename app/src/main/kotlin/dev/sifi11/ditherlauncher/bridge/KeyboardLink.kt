@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 /**
- * The launcher's end of the link with Dither Keyboard and Material Island, at `<package>.link`.
+ * The launcher's end of the link with Dither Keyboard and Dither Island, at `<package>.link`.
  * Changes are announced on its URI. Its calls:
  *
  * - `state`: the `palette`, `mode` and `dither` in use. Any app may read these.
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  *   or `failed`), and `version`, `fraction`, `size` and `message` where they apply. Installing happens
  *   on the launcher's own screen, opened with the route `keyboard-update` or `island-update`.
  *
- * Only Dither Keyboard and Material Island may change the look and ask for their own updates.
+ * Only Dither Keyboard and Dither Island may change the look and ask for their own updates.
  * Tasks can run commands, so `ask` and `run` also need the caller to be the keyboard the user has chosen:
  * that choice, unlike a package name, can't be made by another app.
  */
@@ -161,7 +161,7 @@ class KeyboardLink : ContentProvider() {
         /** Dither Keyboard's package, when it is installed. */
         fun installed(context: Context) = KEYBOARDS.firstOrNull { has(context, it) }
 
-        /** Material Island's package, when it is installed. */
+        /** Dither Island's package, when it is installed. */
         fun island(context: Context) = ISLAND.takeIf { has(context, it) }
 
         private fun has(context: Context, name: String) = runCatching { context.packageManager.getPackageInfo(name, 0) }.isSuccess

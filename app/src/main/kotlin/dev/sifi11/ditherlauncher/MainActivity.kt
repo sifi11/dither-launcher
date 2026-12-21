@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     navigator.push(Route.Task(app.runs.start(agent, text).id))
                 }
             }
-            // Dither Keyboard and Material Island send people here to install their updates: Android's questions need a screen to appear over.
+            // Dither Keyboard and Dither Island send people here to install their updates: Android's questions need a screen to appear over.
             intent.getStringExtra(EXTRA_ROUTE) in setOf("keyboard-update", "island-update") -> {
                 navigator.push(Route.Settings)
                 val updater = if (intent.getStringExtra(EXTRA_ROUTE) == "island-update") app.islandUpdater else app.keyboardUpdater
