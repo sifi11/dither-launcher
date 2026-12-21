@@ -48,7 +48,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,7 +103,7 @@ private val suggestions = listOf(
 fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
     val colors = Dither.colors
     val linuxState by app.linux.state.collectAsState()
-    var prompt by rememberSaveable { mutableStateOf("") }
+    var prompt by app.drafts.home
     var picker by remember { mutableStateOf(false) }
     var usage by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
@@ -142,9 +141,11 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
 
     val dockArea = with(LocalDensity.current) { 220.dp.toPx() }
     var height by remember { mutableIntStateOf(0) }
+    // A prompt left unsent mustn't keep the dock and drawer away: only typing, or the slash menu, does.
+    val typing = imeVisible || prompt.startsWith("/")
     // A swipe up opens the drawer, except where it would scroll tasks and cards that don't fit, or while typing.
     val pull = Modifier.onSizeChanged { height = it.height }
-        .pullsUp(drawer) { at -> prompt.isBlank() && !imeVisible && (!list.canScrollForward || at.y > height - dockArea) }
+        .pullsUp(drawer) { at -> !typing && (!list.canScrollForward || at.y > height - dockArea) }
     Box(Modifier.fillMaxSize().then(pull)) {
         Box(Modifier.fillMaxWidth().height(340.dp)) {
             DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = rememberDrift())
@@ -194,14 +195,14 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()
                 .padding(bottom = if (imeVisible) 8.dp else 84.dp),
         ) {
-            if (prompt.isBlank()) Dock(app)
+            if (prompt.isBlank() || !typing) Dock(app)
             if (prompt.startsWith("/")) SlashMenu(app, app.currentAgent, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
             else Matches(app, prompt) { prompt = "" }
             Composer(app, prompt, { prompt = it }, onPick = { picker = true }, onSend = { send(prompt) })
         }
     }
 
-    if (picker) AgentPicker(app, navigator, prompt) { picker = false }
+    if (picker) AgentPicker(app, navigator, prompt, onSent = { prompt = "" }) { picker = false }
     if (usage) UsageSheet(app) { usage = false }
 }
 
@@ -432,7 +433,7 @@ private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit,
 }
 
 @Composable
-private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, onDismiss: () -> Unit) {
+private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, onSent: () -> Unit, onDismiss: () -> Unit) {
     val colors = Dither.colors
     DitherSheet(onDismiss) { close ->
         Text("Who should do it?", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
@@ -448,7 +449,13 @@ private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, on
                 onClick = { close { app.settings.defaultAgent = spec.id } },
                 leading = { AgentMark(spec, size = 36.dp, active = spec.id == app.settings.defaultAgent) },
                 trailing = {
-                    CircleIconButton(Glyphs.Terminal, "Open ${spec.name} in a terminal", { close { app.openAgent(spec.id, prompt.ifBlank { null }) } })
+                    CircleIconButton(Glyphs.Terminal, "Open ${spec.name} in a terminal", {
+                        close {
+                            app.openAgent(spec.id, prompt.ifBlank { null })
+                            // Agents that can't be started with a prompt didn't get it, so it stays.
+                            if (spec.interactivePrompt != null) onSent()
+                        }
+                    })
                 },
             )
         }

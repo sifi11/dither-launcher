@@ -83,7 +83,8 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
     }
     val spec = app.agents.spec(run.agentId)
     val colors = Dither.colors
-    var reply by rememberSaveable(id) { mutableStateOf("") }
+    val draft = remember(id) { app.drafts.task(id) }
+    var reply by draft
     val list = rememberLazyListState()
     // Follows the agent's words as they arrive, until the reader scrolls up to read something.
     var following by remember(id) { mutableStateOf(true) }
@@ -119,6 +120,7 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
                 CircleIconButton(Glyphs.Terminal, "Continue in a terminal", { app.openAgent(run.agentId, cwd = run.dir, resume = !run.fresh, session = run.session) })
                 CircleIconButton(Icons.Rounded.Delete, "Delete task", {
                     app.runs.delete(run)
+                    reply = ""
                     navigator.back()
                 })
             }
