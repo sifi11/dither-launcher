@@ -60,6 +60,18 @@ class AppPageTest {
         assertEquals(listOf("", "a", "b", ""), AppPage.tidy(listOf("", "", "", "a", "", "", "b"), 2))
     }
 
+    @Test fun anotherPageIsOnlyWantedWhenTheLastHasSomethingElse() {
+        assertTrue(AppPage.wantsPage(listOf("a", "b"), 4, 0))
+        assertFalse(AppPage.wantsPage(listOf("a"), 4, 0))
+        // From an earlier page, and alone on the last one.
+        assertTrue(AppPage.wantsPage(listOf("a", "", "", "", "b"), 4, 0))
+        assertFalse(AppPage.wantsPage(listOf("a", "", "", "", "b"), 4, 4))
+        // A widget's own cells don't count as something else.
+        val widget = AppPage.addWidget(emptyList(), clock, 0, 4, 3)
+        assertFalse(AppPage.wantsPage(widget, 12, 0))
+        assertTrue(AppPage.wantsPage(AppPage.add(widget, "a"), 12, 0))
+    }
+
     @Test fun anAppOnAnAppMakesAGroupAndOthersJoin() {
         val two = AppPage.group(listOf("mc", "gd", "x"), 1, 0, "Games")
         assertEquals(listOf(AppGroup("Games", listOf("mc", "gd")).cell, "", "x"), two)

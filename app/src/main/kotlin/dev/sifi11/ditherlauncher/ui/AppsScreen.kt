@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -109,6 +110,7 @@ import dev.sifi11.ditherlauncher.apps.AppWidget
 import dev.sifi11.ditherlauncher.apps.WidgetChoice
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private fun DitherApp.pageCells(): List<String> = AppPage.parse(settings.page)
@@ -159,6 +161,10 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
     val size = columns * rows
     // Derived, so dragging an app doesn't read the page again with each move of the finger.
     val cells by remember { derivedStateOf { app.pageCells() } }
+    // As it looks: an app that's gone keeps its cell, in case it comes back, but shows nothing there.
+    val seen by remember {
+        derivedStateOf { cells.map { if (AppGroup.of(it) == null && AppWidget.idOf(it) == null && app.apps.find(it) == null) "" else it } }
+    }
     var held by remember { mutableStateOf<Held?>(null) }
     val dragging by remember { derivedStateOf { held?.moved == true } }
     var menu by remember { mutableStateOf<Int?>(null) }
@@ -174,8 +180,9 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // While something is dragged there's an empty page at the end to take it to.
-    val pages = AppPage.pages(cells, size) + if (dragging) 1 else 0
+    // An empty page at the end, there only once something has been dragged past the last one.
+    var spare by remember { mutableStateOf(false) }
+    val pages = AppPage.pages(seen, size) + if (spare) 1 else 0
     val pager = rememberPagerState { pages }
     val first = pager.currentPage * size
 
@@ -228,8 +235,24 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
         while (turn != 0) {
             delay(500)
             val to = pager.currentPage + turn
-            if (to in 0 until pager.pageCount) pager.animateScrollToPage(to)
+            if (to == pager.pageCount && !spare && held?.let { AppPage.wantsPage(seen, size, it.from) } == true) {
+                spare = true
+                // The pager has it from the next composition.
+                snapshotFlow { pager.pageCount }.first { it > to }
+            }
+            if (to in 0 until pager.pageCount) {
+                pager.animateScrollToPage(to)
+                if (turn < 0) spare = false
+            }
         }
+    }
+
+    // Removing the last thing on a page takes the page away too. Not while anything open still refers to a cell by its place.
+    val idle by remember { derivedStateOf { held == null && menu == null && adding == null && open == null && addingWidget == null && resizing == null && !layout } }
+    LaunchedEffect(idle, cells, size) {
+        if (!idle) return@LaunchedEffect
+        val tidy = AppPage.tidy(cells, size).dropLastWhile { it.isEmpty() }
+        if (tidy != cells.dropLastWhile { it.isEmpty() }) app.savePage(tidy)
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -275,6 +298,7 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
                             }
                         } finally {
                             held = null
+                            spare = false
                             // Letting go can stop a page halfway through turning.
                             scope.launch { pager.animateScrollToPage(pager.currentPage) }
                         }
