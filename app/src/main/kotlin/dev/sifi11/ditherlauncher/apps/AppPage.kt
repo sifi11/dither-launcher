@@ -186,6 +186,14 @@ object AppPage {
     /** How many pages of [size] cells there are, at least one. */
     fun pages(cells: List<String>, size: Int): Int = cells.indexOfLast { it.isNotEmpty() }.let { if (it < 0) 1 else it / size + 1 }
 
+    /** Whether what's dragged from [from] could use another page after the last. Not when it's all there is on the last one. */
+    fun wantsPage(cells: List<String>, size: Int, from: Int): Boolean {
+        val widget = AppWidget.idOf(cells.getOrNull(from).orEmpty())
+        return ((pages(cells, size) - 1) * size until cells.size).any { i ->
+            i != from && cells[i].isNotEmpty() && (widget == null || AppWidget.idOf(cells[i]) != widget)
+        }
+    }
+
     /** Drops pages with nothing on them. */
     fun tidy(cells: List<String>, size: Int): List<String> =
         cells.chunked(size).filter { page -> page.any { it.isNotEmpty() } }.flatMap { page -> page + List(size - page.size) { "" } }
