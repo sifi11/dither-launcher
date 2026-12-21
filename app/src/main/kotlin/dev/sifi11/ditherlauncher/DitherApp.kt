@@ -25,6 +25,7 @@ import dev.sifi11.ditherlauncher.apps.LaunchTarget
 import dev.sifi11.ditherlauncher.apps.Widgets
 import dev.sifi11.ditherlauncher.bridge.Bridge
 import dev.sifi11.ditherlauncher.bridge.Commands
+import dev.sifi11.ditherlauncher.data.Drafts
 import dev.sifi11.ditherlauncher.data.Settings
 import dev.sifi11.ditherlauncher.display.AppWindows
 import dev.sifi11.ditherlauncher.display.Display
@@ -49,6 +50,8 @@ import kotlinx.coroutines.launch
 class DitherApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var settings: Settings private set
+    /** Prompts typed but not sent yet. */
+    lateinit var drafts: Drafts private set
     lateinit var linux: Linux private set
     lateinit var agents: Agents private set
     lateinit var usage: Usage private set
@@ -76,6 +79,7 @@ class DitherApp : Application() {
         LinuxService.channel(this)
         Notifier.channels(this)
         settings = Settings(this)
+        drafts = Drafts(this)
         linux = Linux(this, scope) { settings.batterySaver }
         agents = Agents(this, linux, scope)
         usage = Usage(this, linux, agents, scope)
@@ -102,7 +106,7 @@ class DitherApp : Application() {
                     Notifier.updateAvailable(this, "Dither Launcher", version)
                 }
             },
-        ), scope)
+        ), scope) { foreground }
         keyboardUpdater = Updater(this, UpdateTarget(
             "Dither Keyboard", "dither-keyboard", { KeyboardLink.installed(this) }, { settings.lastKeyboardCheck }, { settings.lastKeyboardCheck = it },
             found = { version ->
@@ -111,7 +115,7 @@ class DitherApp : Application() {
                     Notifier.updateAvailable(this, "Dither Keyboard", version)
                 }
             },
-        ), scope)
+        ), scope) { foreground }
         checkUpdates()
 
         val commands = Commands(this)
@@ -140,6 +144,8 @@ class DitherApp : Application() {
                 agents.refresh()
                 refreshUsage()
                 apps.reloadLinux()
+                updater.resume()
+                keyboardUpdater.resume()
                 checkUpdates()
             }
 

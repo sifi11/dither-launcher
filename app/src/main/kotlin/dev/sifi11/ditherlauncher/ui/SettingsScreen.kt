@@ -239,7 +239,7 @@ private fun UpdateRow(updater: Updater) {
             when (u) {
                 UpdateState.Idle, UpdateState.UpToDate -> PillButton("Check for updates", { updater.check(force = true) }, compact = true)
                 UpdateState.Checking -> PillButton("Checking…", {}, compact = true, enabled = false)
-                is UpdateState.Available -> PillButton("Download ${u.version} (${formatSize(u.size)})", { updater.download() }, compact = true)
+                is UpdateState.Available -> PillButton("Download and install ${u.version} (${formatSize(u.size)})", { updater.downloadAndInstall() }, compact = true)
                 is UpdateState.Downloading -> PillButton("Downloading ${(u.fraction * 100).toInt()}%", {}, compact = true, enabled = false)
                 is UpdateState.ReadyToInstall, is UpdateState.NeedsPermission -> PillButton("Install", { updater.install() }, compact = true)
                 UpdateState.Installing -> PillButton("Installing…", {}, compact = true, enabled = false)
@@ -259,7 +259,7 @@ private fun updateStatus(u: UpdateState) = when (u) {
     is UpdateState.Available -> "${u.version} is available"
     is UpdateState.Downloading -> "Downloading ${u.version}…"
     is UpdateState.ReadyToInstall -> "${u.version} is ready to install"
-    is UpdateState.NeedsPermission -> "Allow installs from Dither in the screen that opened, then come back and tap Install again."
+    is UpdateState.NeedsPermission -> "Allow installs from Dither in the screen that opened, then come back here to carry on."
     UpdateState.Installing -> "Installing…"
     is UpdateState.Failed -> u.message
 }

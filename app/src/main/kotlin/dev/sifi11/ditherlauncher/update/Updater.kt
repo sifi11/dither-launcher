@@ -30,7 +30,7 @@ sealed interface UpdateState {
     data class Available(val version: String, val notes: String, val apkUrl: String, val size: Long) : UpdateState
     data class Downloading(val version: String, val fraction: Float) : UpdateState
     data class ReadyToInstall(val version: String) : UpdateState
-    /** Android asked the user to allow installs from Dither; they come back and tap Install again. */
+    /** Android asked the user to allow installs from Dither; the install carries on when they come back. */
     data object NeedsPermission : UpdateState
     data object Installing : UpdateState
     data class Failed(val message: String) : UpdateState
@@ -67,13 +67,15 @@ class UpdateTarget(
 )
 
 /** Checks GitHub Releases for a newer APK of [target], downloads it, verifies its signature and installs it with PackageInstaller. */
-class Updater(private val context: Context, val target: UpdateTarget, private val scope: CoroutineScope) {
+class Updater(private val context: Context, val target: UpdateTarget, private val scope: CoroutineScope, private val foreground: () -> Boolean) {
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state
 
     private val dir = File(context.cacheDir, "updates/${target.repo}")
     private var available: UpdateState.Available? = null
     private var apk: File? = null
+    /** The user asked for the update to be installed as soon as it is downloaded. */
+    private var installNext = false
 
     init {
         dir.deleteRecursively()
@@ -132,6 +134,24 @@ class Updater(private val context: Context, val target: UpdateTarget, private va
         }
     }
 
+    /** Downloads the update and installs it, in one go. */
+    fun downloadAndInstall() {
+        installNext = true
+        download()
+    }
+
+    /**
+     * Carries on with an install that was waiting for the launcher to be on screen: one whose download
+     * finished in the background, or one Android has since been told to allow.
+     */
+    fun resume() {
+        when (_state.value) {
+            is UpdateState.ReadyToInstall -> if (installNext) install()
+            UpdateState.NeedsPermission -> if (context.packageManager.canRequestPackageInstalls()) install()
+            else -> {}
+        }
+    }
+
     /** Downloads the release APK to the cache, then checks it is a genuine update of this app. */
     fun download() {
         val update = available ?: return
@@ -175,8 +195,11 @@ class Updater(private val context: Context, val target: UpdateTarget, private va
                 }
                 apk = file
                 _state.value = UpdateState.ReadyToInstall(update.version)
+                // Android's questions need a screen to appear over. Without one, [resume] installs it later.
+                if (installNext && foreground()) install()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                installNext = false
                 _state.value = UpdateState.Failed(e.message ?: "The download failed.")
             }
         }
@@ -210,6 +233,7 @@ class Updater(private val context: Context, val target: UpdateTarget, private va
         if (_state.value is UpdateState.Installing) return
         val file = apk?.takeIf { it.exists() } ?: return
         val name = target.packageName() ?: return
+        installNext = false
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             _state.value = UpdateState.NeedsPermission
