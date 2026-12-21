@@ -67,7 +67,7 @@ class DitherApp : Application() {
     lateinit var updater: Updater private set
     /** Dither Keyboard has no internet access, so the launcher updates it too. */
     lateinit var keyboardUpdater: Updater private set
-    /** Material Island can update itself, but leaves it to the launcher when both are installed. */
+    /** Dither Island can update itself, but leaves it to the launcher when both are installed. */
     lateinit var islandUpdater: Updater private set
     private lateinit var bridge: Bridge
 
@@ -119,11 +119,11 @@ class DitherApp : Application() {
             },
         ), scope) { foreground }
         islandUpdater = Updater(this, UpdateTarget(
-            "Material Island", "Material-Island", { KeyboardLink.island(this) }, { settings.lastIslandCheck }, { settings.lastIslandCheck = it },
+            "Dither Island", "dither-island", { KeyboardLink.island(this) }, { settings.lastIslandCheck }, { settings.lastIslandCheck = it },
             found = { version ->
                 if (settings.notifiedIslandUpdate != version) {
                     settings.notifiedIslandUpdate = version
-                    Notifier.updateAvailable(this, "Material Island", version)
+                    Notifier.updateAvailable(this, "Dither Island", version)
                 }
             },
         ), scope) { foreground }

@@ -60,7 +60,7 @@ class Settings(context: Context) {
     /** The same two for Dither Keyboard, which the launcher also updates. */
     var lastKeyboardCheck by long("lastKeyboardCheck", 0L)
     var notifiedKeyboardUpdate by string("notifiedKeyboardUpdate", "")
-    /** And for Material Island. */
+    /** And for Dither Island. */
     var lastIslandCheck by long("lastIslandCheck", 0L)
     var notifiedIslandUpdate by string("notifiedIslandUpdate", "")
 
