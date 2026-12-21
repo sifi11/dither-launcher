@@ -78,11 +78,18 @@ class Apps(private val context: Context, private val linux: Linux, private val s
         }
     }
 
+    /** The .desktop files as last read: this is asked for each time the launcher comes forward, and they rarely change. */
+    private var linuxFiles: String? = null
+
     /** Linux GUI and terminal programs that install a .desktop file. */
     fun reloadLinux() {
         if (!linux.ready) return
         scope.launch {
-            val found = withContext(Dispatchers.IO) { DesktopEntries.scan(linux.paths.root, GuestFs(linux.paths)) }
+            val fs = GuestFs(linux.paths)
+            val files = withContext(Dispatchers.IO) { DesktopEntries.fingerprint(fs) }
+            if (files == linuxFiles) return@launch
+            val found = withContext(Dispatchers.IO) { DesktopEntries.scan(linux.paths.root, fs) }
+            linuxFiles = files
             linuxApps.clear()
             linuxApps.addAll(found)
         }
@@ -167,6 +174,12 @@ object DesktopEntries {
 
     /** Where .desktop files are looked for; a later one wins over an earlier one with the same name. */
     val dirs = listOf("/usr/share/applications", "/usr/local/share/applications", SNAP_DIR, "/home/dither/.local/share/applications")
+
+    /** Changes whenever a .desktop file comes, goes or is written, without reading any. */
+    fun fingerprint(fs: GuestFs): String = dirs.joinToString("\n") { dir ->
+        fs.resolve(dir)?.listFiles { f -> f.name.endsWith(".desktop") }.orEmpty().sortedBy { it.name }
+            .joinToString("|") { "${it.name}:${it.lastModified()}:${it.length()}" }
+    }
 
     fun scan(root: File, fs: GuestFs): List<AppEntry.Linux> {
         val byId = LinkedHashMap<String, AppEntry.Linux>()

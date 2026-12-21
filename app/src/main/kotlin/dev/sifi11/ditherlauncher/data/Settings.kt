@@ -45,6 +45,12 @@ class Settings(context: Context) {
     /** Terminals and Linux apps pause a minute after the screen goes off, unless a task is running. */
     var pauseWhenScreenOff by bool("pauseWhenScreenOff", true)
 
+    /**
+     * Trades polish for battery everywhere: still indicators, a 60 Hz screen, fewer redraws, a slower Linux display,
+     * quicker pausing, and fewer agent starts just to ask about usage.
+     */
+    var batterySaver by bool("batterySaver", true)
+
     /** Look for new releases on GitHub now and then. */
     var checkUpdates by bool("checkUpdates", true)
     /** When the last update check ran, in epoch milliseconds. */

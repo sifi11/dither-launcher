@@ -49,6 +49,7 @@ import design.dither.theme.DitherTheme
 import dev.sifi11.ditherlauncher.display.AppWindows
 import dev.sifi11.ditherlauncher.display.FramebufferView
 import dev.sifi11.ditherlauncher.display.WindowSlot
+import dev.sifi11.ditherlauncher.ui.BatterySaver
 import dev.sifi11.ditherlauncher.ui.DisplayKeys
 import dev.sifi11.ditherlauncher.ui.Glyphs
 import dev.sifi11.ditherlauncher.ui.keyboardPadding
@@ -77,7 +78,7 @@ class LinuxWindowActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
         setContent {
             val s = app.settings
-            DitherTheme(palette = s.paletteValue, mode = s.modeValue, ditherIntensity = s.dither) { Content() }
+            DitherTheme(palette = s.paletteValue, mode = s.modeValue, ditherIntensity = s.dither) { BatterySaver(s.batterySaver) { Content() } }
         }
     }
 

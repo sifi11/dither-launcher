@@ -1,6 +1,7 @@
 package dev.sifi11.ditherlauncher
 
 import dev.sifi11.ditherlauncher.linux.Freezer
+import dev.sifi11.ditherlauncher.linux.Freezer.Pause
 import dev.sifi11.ditherlauncher.linux.Freezer.Proc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +35,22 @@ class FreezerTest {
     @Test fun neverIncludesProotItselfOrInit() {
         val processes = listOf(Proc(1, 0, 0), Proc(800, 1, 0), Proc(801, 800, 800))
         assertEquals(listOf(801), Freezer.members(800, processes))
+    }
+
+    @Test fun pausesOnlyWhatNobodyUses() {
+        fun wanted(awake: Boolean = true, visible: Boolean = false, working: Boolean = false, busy: Boolean = false, enabled: Boolean = true, saver: Boolean = true) =
+            Freezer.wanted(awake, visible, working, busy, enabled, saver)
+        // Screen off: everything, even while an agent task works, but not during an install.
+        assertEquals(Pause.Everything, wanted(awake = false))
+        assertEquals(Pause.Everything, wanted(awake = false, saver = false))
+        assertEquals(Pause.Everything, wanted(awake = false, busy = true))
+        assertEquals(Pause.Nothing, wanted(awake = false, busy = true, working = true))
+        assertEquals(Pause.Nothing, wanted(awake = false, enabled = false))
+        // Another app in front: the display alone, with the saver on and no agent at work.
+        assertEquals(Pause.Display, wanted())
+        assertEquals(Pause.Nothing, wanted(busy = true))
+        assertEquals(Pause.Nothing, wanted(saver = false))
+        assertEquals(Pause.Nothing, wanted(visible = true))
     }
 
     @Test fun recognisesAgentsRunDirectlyOrThroughAnInterpreter() {

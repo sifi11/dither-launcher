@@ -35,7 +35,7 @@ sealed interface LinuxState {
 }
 
 /** The launcher's Ubuntu: installing it, keeping its launcher-owned files current, and running in it. */
-class Linux(private val context: Context, private val scope: CoroutineScope) {
+class Linux(private val context: Context, private val scope: CoroutineScope, private val saver: () -> Boolean) {
     val paths = GuestPaths(context)
     val proot = Proot(paths)
     val guest = Guest(paths, proot)
@@ -142,6 +142,8 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
             .forEach { asset("guest/bin/$it", "/usr/local/bin/$it", 0x1ED) }
         context.assets.list("guest/lib")!!.forEach { asset("guest/lib/$it", "/usr/local/lib/dither/$it", 0x1ED) }
 
+        configureSaver()
+
         val home = paths.home
         if (!home.exists()) {
             home.mkdirs()
@@ -152,6 +154,26 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
         listOf(".local/bin", ".config/dither", "work").forEach { File(home, it).mkdirs() }
         File(home, ".npmrc").takeIf { !it.exists() }?.writeText("prefix=\${HOME}/.local\nfund=false\nupdate-notifier=false\n")
         File(home, ".config/dither/env").apply { if (!exists()) writeText("# KEY=value lines, loaded by every shell and agent.\n"); Os.chmod(path, 0x180) }
+    }
+
+    /**
+     * The battery saver inside Ubuntu: GTK apps, and pages in browsers, are asked not to animate, and
+     * Firefox draws 30 times a second, as often as the display then shows it. profile.sh, gui.sh and chromium.sh look for the folder.
+     */
+    fun configureSaver() {
+        if (!paths.root.isDirectory) return
+        val dir = paths.host(SAVER)
+        val policy = paths.host(FIREFOX_POLICY)
+        val ours = context.assets.open("guest/etc/firefox-saver.json").use { it.readBytes() }
+        val mine = policy.exists() && policy.readBytes().contentEquals(ours)
+        if (saver()) {
+            listOf("gtk-3.0", "gtk-4.0").forEach { asset("guest/etc/gtk-saver.ini", "$SAVER/$it/settings.ini", 0x1A4) }
+            // Policies the user wrote stay theirs.
+            if (!policy.exists()) asset("guest/etc/firefox-saver.json", FIREFOX_POLICY, 0x1A4)
+        } else {
+            deleteTree(dir)
+            if (mine) policy.delete()
+        }
     }
 
     private fun users() {
@@ -319,6 +341,8 @@ class Linux(private val context: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        private const val SAVER = "/etc/dither/saver"
+        private const val FIREFOX_POLICY = "/etc/firefox/policies/policies.json"
         const val STAGE_UNPACKED = "unpacked"
         const val STAGE_BASE = "base"
         const val STAGE_DONE = "ready"

@@ -1,0 +1,7 @@
+{
+  "policies": {
+    "Preferences": {
+      "layout.frame_rate": { "Value": 30, "Status": "default" }
+    }
+  }
+}

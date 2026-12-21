@@ -76,7 +76,7 @@ class DitherApp : Application() {
         LinuxService.channel(this)
         Notifier.channels(this)
         settings = Settings(this)
-        linux = Linux(this, scope)
+        linux = Linux(this, scope) { settings.batterySaver }
         agents = Agents(this, linux, scope)
         usage = Usage(this, linux, agents, scope)
         runs = Runs(this, linux, agents, settings, usage, scope)
@@ -84,12 +84,13 @@ class DitherApp : Application() {
         widgets = Widgets(this, settings)
         cards = Cards(this)
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
-        terminals = Terminals(this, linux)
-        display = Display(this, linux, scope)
+        terminals = Terminals(this, linux) { settings.batterySaver }
+        display = Display(this, linux, scope) { settings.batterySaver }
         appWindows = AppWindows(this, display, apps, settings, scope)
         freezer = Freezer(
-            this, scope, { settings.pauseWhenScreenOff },
-            roots = { terminals.pids() + display.pids() },
+            this, scope, { settings.pauseWhenScreenOff }, { settings.batterySaver }, visible,
+            terminals = { terminals.pids() },
+            display = { display.pids() },
             agents = { agents.catalog.map { it.bin } },
         )
         freezer.start()
@@ -210,7 +211,7 @@ class DitherApp : Application() {
 
     /** Brings the home screen's usage line up to date, now and then. */
     fun refreshUsage() {
-        if (settings.showUsage) currentAgent?.let { usage.refresh(it) }
+        if (settings.showUsage) currentAgent?.let { usage.refresh(it, maxAge = if (settings.batterySaver) 60 * 60_000L else 15 * 60_000L) }
     }
 
     /** The agent that gets a prompt typed on the home screen. */

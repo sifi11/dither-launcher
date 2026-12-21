@@ -309,7 +309,7 @@ class Usage(context: Context, private val linux: Linux, private val agents: Agen
             reports[spec.id]?.let { reports[spec.id] = counted(spec.id, it) }
         }
         // Asking starts the whole agent again. In the background that can wait until someone will see the answer.
-        if (DitherApp.instance.foreground) refresh(spec, maxAge = 60_000) else asked.remove(spec.id)
+        if (DitherApp.instance.foreground) refresh(spec, maxAge = if (DitherApp.instance.settings.batterySaver) 15 * 60_000L else 60_000L) else asked.remove(spec.id)
     }
 
     private fun counted(id: String, report: UsageReport): UsageReport {

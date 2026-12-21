@@ -61,6 +61,7 @@ import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.bridge.KeyboardLink
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGHT, "Soft" to ThemeMode.SOFT, "White" to ThemeMode.WHITE, "Dark" to ThemeMode.DARK, "Black" to ThemeMode.BLACK)
@@ -164,8 +165,19 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             }
             item {
                 Toggle(
+                    "Battery saver",
+                    "Still indicators, a 60 Hz screen, fewer redraws and a 30 fps Linux display. Linux pauses sooner, and its apps also pause a minute after you leave the launcher, unless an agent is working. An empty Linux display turns itself off.",
+                    s.batterySaver,
+                ) {
+                    s.batterySaver = it
+                    app.freezer.update()
+                    scope.launch(Dispatchers.IO) { runCatching { app.linux.configureSaver() } }
+                }
+            }
+            item {
+                Toggle(
                     "Pause Linux while the screen is off",
-                    "Terminals and Linux apps stop a minute after the screen goes off and carry on when it's back, even while an agent works, so only the agent uses the battery. Agent tasks, agents in a terminal and installs keep running.",
+                    "Terminals and Linux apps stop soon after the screen goes off and carry on when it's back, even while an agent works, so only the agent uses the battery. Agent tasks, agents in a terminal and installs keep running.",
                     s.pauseWhenScreenOff,
                 ) {
                     s.pauseWhenScreenOff = it

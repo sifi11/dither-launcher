@@ -18,9 +18,13 @@ import java.io.File
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 sealed interface DisplayState {
@@ -50,7 +54,7 @@ data class LinuxWindow(
  * The Linux display: an Xvnc server in Ubuntu with openbox, and our RFB connection to it over a
  * private unix socket. Linux GUI apps draw there; [FramebufferView] shows it.
  */
-class Display(private val context: Context, private val linux: Linux, private val scope: CoroutineScope) {
+class Display(private val context: Context, private val linux: Linux, private val scope: CoroutineScope, private val saver: () -> Boolean) {
     private val _state = MutableStateFlow<DisplayState>(DisplayState.Stopped)
     val state: StateFlow<DisplayState> = _state.asStateFlow()
 
@@ -66,9 +70,25 @@ class Display(private val context: Context, private val linux: Linux, private va
     private var watcher: Process? = null
     /** Programs started on the display, until they exit. */
     private val programs = HashSet<Process>()
+    private val programCount = MutableStateFlow(0)
+    private val viewed = MutableStateFlow(false)
     private val _windows = MutableStateFlow<List<LinuxWindow>>(emptyList())
     /** The windows open on the display, kept current while it runs. */
     val windowList: StateFlow<List<LinuxWindow>> = _windows.asStateFlow()
+
+    init {
+        // An empty display draws nothing, but it keeps the foreground service up, which keeps Android from
+        // freezing the launcher. The next app starts it again. An agent may be about to use it, so not while one works.
+        scope.launch {
+            combine(state, windowList, programCount, viewed, Keepalive.busy) { state, windows, programs, viewed, busy ->
+                state == DisplayState.Running && windows.isEmpty() && programs == 0 && !viewed && !busy
+            }.distinctUntilChanged().collectLatest { unused ->
+                if (!unused) return@collectLatest
+                delay(UNUSED_MILLIS)
+                if (saver()) stop()
+            }
+        }
+    }
 
     private class Launch(val argv: List<String>, val cwd: String, val onExit: ((Int) -> Unit)?)
 
@@ -102,6 +122,7 @@ class Display(private val context: Context, private val linux: Linux, private va
      */
     fun viewing(view: Any, visible: Boolean) = synchronized(viewers) {
         if (visible) viewers.add(view) else viewers.remove(view)
+        viewed.value = viewers.isNotEmpty()
         client?.setPaused(viewers.isEmpty())
     }
 
@@ -121,7 +142,7 @@ class Display(private val context: Context, private val linux: Linux, private va
         scope.launch(Dispatchers.IO) {
             try {
                 val process = linux.guest.start(
-                    listOf("/usr/local/lib/dither/display.sh", "${startWidth}x$startHeight", dpi.toString()),
+                    listOf("/usr/local/lib/dither/display.sh", "${startWidth}x$startHeight", dpi.toString(), if (saver()) "30" else "60"),
                     GuestUser.Dither,
                     env = mapOf("DITHER_DESKTOP_COLOR" to desktopColor),
                 )
@@ -189,7 +210,7 @@ class Display(private val context: Context, private val linux: Linux, private va
                 sink?.onDisconnected(cause)
                 if (client != null) scope.launch { stopped(cause?.message) }
             }
-        }, onClose = { runCatching { socket.close() } })
+        }, onClose = { runCatching { socket.close() } }, local = true)
         synchronized(viewers) {
             this.client = client
             client.setPaused(viewers.isEmpty())
@@ -270,11 +291,11 @@ class Display(private val context: Context, private val linux: Linux, private va
     private fun spawn(launch: Launch) {
         scope.launch(Dispatchers.IO) {
             val process = linux.guest.start(listOf("/usr/local/lib/dither/gui.sh") + launch.argv, GuestUser.Dither, launch.cwd)
-            synchronized(programs) { programs += process }
+            synchronized(programs) { programs += process; programCount.value = programs.size }
             thread(name = "gui-app", isDaemon = true) {
                 runCatching { val b = ByteArray(4096); while (process.inputStream.read(b) >= 0) Unit }
                 val code = process.waitFor()
-                synchronized(programs) { programs -= process }
+                synchronized(programs) { programs -= process; programCount.value = programs.size }
                 launch.onExit?.let { scope.launch { it(code) } }
             }
         }
@@ -298,6 +319,9 @@ class Display(private val context: Context, private val linux: Linux, private va
     fun linuxFile(guestPath: String): File = linux.paths.host(guestPath)
 
     companion object {
+        /** How long the display may sit empty before the battery saver stops it. */
+        private const val UNUSED_MILLIS = 120_000L
+
         fun command(app: AppEntry.Linux) = listOf("/bin/bash", "-lc", "exec " + DesktopEntries.command(app.exec))
 
         /** One line of windows.sh: id, pid, class, kind, parent and title, tab-separated. */
