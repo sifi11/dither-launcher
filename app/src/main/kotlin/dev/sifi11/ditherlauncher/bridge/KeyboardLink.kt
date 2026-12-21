@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  *   or `failed`), and `version`, `fraction`, `size` and `message` where they apply. Installing happens
  *   on the launcher's own screen, opened with the route `keyboard-update` or `island-update`.
  *
- * Only Dither Keyboard may change the look, and only it and Material Island may ask for their own updates.
+ * Only Dither Keyboard and Material Island may change the look and ask for their own updates.
  * Tasks can run commands, so `ask` and `run` also need the caller to be the keyboard the user has chosen:
  * that choice, unlike a package name, can't be made by another app.
  */
@@ -57,7 +57,7 @@ class KeyboardLink : ContentProvider() {
         // The main thread isn't free until the app has started, so this also waits for that.
         return when (method) {
             "state" -> onMain { state() }
-            "theme" -> if (caller in KEYBOARDS && extras != null) onMain { theme(extras) } else null
+            "theme" -> if ((caller in KEYBOARDS || caller == ISLAND) && extras != null) onMain { theme(extras) } else null
             "update" -> when (caller) {
                 in KEYBOARDS -> onMain { update(DitherApp.instance.keyboardUpdater, arg) }
                 ISLAND -> onMain { update(DitherApp.instance.islandUpdater, arg) }
