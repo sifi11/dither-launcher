@@ -187,6 +187,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             item { SectionHeader("Updates") }
             item { UpdateRow(app.updater) }
             if (KeyboardLink.installed(context) != null) item { UpdateRow(app.keyboardUpdater) }
+            if (KeyboardLink.island(context) != null) item { UpdateRow(app.islandUpdater) }
             item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
             item {
                 ListRow(

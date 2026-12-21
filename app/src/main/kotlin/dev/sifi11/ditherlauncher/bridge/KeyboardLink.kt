@@ -16,25 +16,27 @@ import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.update.UpdateState
+import dev.sifi11.ditherlauncher.update.Updater
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 
 /**
- * The launcher's end of the link with Dither Keyboard, at `<package>.link`. Changes are announced on
- * its URI. Its calls:
+ * The launcher's end of the link with Dither Keyboard and Material Island, at `<package>.link`.
+ * Changes are announced on its URI. Its calls:
  *
  * - `state`: the `palette`, `mode` and `dither` in use. Any app may read these.
  * - `theme`, with the same three: changes the look, and answers like `state`.
  * - `ask`, with text: starts a task with the current agent, and answers with its `run` id.
  * - `run`, with that id: its `state` (`working`, `done` or `failed`) and, when done, its `answer`.
- * - `update`, with `check`, `download` or nothing: does that for the keyboard's own update, and answers
+ * - `update`, with `check`, `download` or nothing: does that for the calling app's own update, and answers
  *   with its `state` (`idle`, `checking`, `current`, `available`, `downloading`, `ready`, `installing`
  *   or `failed`), and `version`, `fraction`, `size` and `message` where they apply. Installing happens
- *   on the launcher's own screen, opened with the route `keyboard-update`.
+ *   on the launcher's own screen, opened with the route `keyboard-update` or `island-update`.
  *
- * Only Dither Keyboard may change the look or ask for its update. Tasks can run commands, so those calls also need it to be
- * the keyboard the user has chosen: that choice, unlike a package name, can't be made by another app.
+ * Only Dither Keyboard may change the look, and only it and Material Island may ask for their own updates.
+ * Tasks can run commands, so `ask` and `run` also need the caller to be the keyboard the user has chosen:
+ * that choice, unlike a package name, can't be made by another app.
  */
 class KeyboardLink : ContentProvider() {
     private val main = Handler(Looper.getMainLooper())
@@ -44,7 +46,9 @@ class KeyboardLink : ContentProvider() {
     override fun onCreate(): Boolean {
         context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(themeChanged)
         // Runs once the app has started; until then it has no updater.
-        main.post { DitherApp.instance.run { scope.launch { keyboardUpdater.state.collect { announce() } } } }
+        main.post { DitherApp.instance.run {
+            for (updater in listOf(keyboardUpdater, islandUpdater)) scope.launch { updater.state.collect { announce() } }
+        } }
         return true
     }
 
@@ -54,7 +58,11 @@ class KeyboardLink : ContentProvider() {
         return when (method) {
             "state" -> onMain { state() }
             "theme" -> if (caller in KEYBOARDS && extras != null) onMain { theme(extras) } else null
-            "update" -> if (caller in KEYBOARDS) onMain { update(arg) } else null
+            "update" -> when (caller) {
+                in KEYBOARDS -> onMain { update(DitherApp.instance.keyboardUpdater, arg) }
+                ISLAND -> onMain { update(DitherApp.instance.islandUpdater, arg) }
+                else -> null
+            }
             "ask" -> if (chosen(caller) && !arg.isNullOrBlank()) onMain { ask(arg) } else null
             "run" -> if (chosen(caller) && arg != null) onMain { run(arg) } else null
             else -> null
@@ -77,8 +85,7 @@ class KeyboardLink : ContentProvider() {
         return state()
     }
 
-    private fun update(action: String?): Bundle {
-        val updater = DitherApp.instance.keyboardUpdater
+    private fun update(updater: Updater, action: String?): Bundle {
         when (action) {
             "check" -> updater.check(force = true)
             "download" -> updater.download()
@@ -138,7 +145,7 @@ class KeyboardLink : ContentProvider() {
         var result: Bundle? = null
         val latch = CountDownLatch(1)
         main.post {
-            result = runCatching(block).onFailure { Log.w("DitherLink", "Couldn't answer the keyboard", it) }.getOrNull()
+            result = runCatching(block).onFailure { Log.w("DitherLink", "Couldn't answer a linked app", it) }.getOrNull()
             latch.countDown()
         }
         return if (latch.await(10, TimeUnit.SECONDS)) result else null
@@ -152,9 +159,15 @@ class KeyboardLink : ContentProvider() {
 
     companion object {
         /** Dither Keyboard's package, when it is installed. */
-        fun installed(context: Context) = KEYBOARDS.firstOrNull { runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess }
+        fun installed(context: Context) = KEYBOARDS.firstOrNull { has(context, it) }
+
+        /** Material Island's package, when it is installed. */
+        fun island(context: Context) = ISLAND.takeIf { has(context, it) }
+
+        private fun has(context: Context, name: String) = runCatching { context.packageManager.getPackageInfo(name, 0) }.isSuccess
 
         private val KEYBOARDS = setOf("dev.sifi11.ditherkeyboard", "dev.sifi11.ditherkeyboard.debug")
+        private const val ISLAND = "dev.sifi11.materialisland"
         private val THEME = setOf("palette", "mode", "dither")
         private const val MAX_ANSWER = 100_000
     }

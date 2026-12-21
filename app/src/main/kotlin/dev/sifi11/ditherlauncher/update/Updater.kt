@@ -53,7 +53,7 @@ fun isNewer(tag: String, current: String): Boolean {
     return false
 }
 
-/** An app the launcher keeps up to date: itself, or Dither Keyboard, which has no internet access of its own. */
+/** An app the launcher keeps up to date: itself, Dither Keyboard, which has no internet access of its own, or Material Island. */
 class UpdateTarget(
     val name: String,
     /** The GitHub repository whose releases it comes from; also what its files are called. */

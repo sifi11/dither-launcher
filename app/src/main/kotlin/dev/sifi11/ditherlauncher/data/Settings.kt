@@ -60,6 +60,9 @@ class Settings(context: Context) {
     /** The same two for Dither Keyboard, which the launcher also updates. */
     var lastKeyboardCheck by long("lastKeyboardCheck", 0L)
     var notifiedKeyboardUpdate by string("notifiedKeyboardUpdate", "")
+    /** And for Material Island. */
+    var lastIslandCheck by long("lastIslandCheck", 0L)
+    var notifiedIslandUpdate by string("notifiedIslandUpdate", "")
 
     /** Pinned apps in the dock, as keys from [dev.sifi11.ditherlauncher.apps.AppEntry.key], joined by newlines. */
     var dock by string("dock", "")

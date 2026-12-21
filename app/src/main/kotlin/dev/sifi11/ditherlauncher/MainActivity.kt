@@ -72,12 +72,13 @@ class MainActivity : ComponentActivity() {
                     navigator.push(Route.Task(app.runs.start(agent, text).id))
                 }
             }
-            // Dither Keyboard sends people here to install its update: Android's questions need a screen to appear over.
-            intent.getStringExtra(EXTRA_ROUTE) == "keyboard-update" -> {
+            // Dither Keyboard and Material Island send people here to install their updates: Android's questions need a screen to appear over.
+            intent.getStringExtra(EXTRA_ROUTE) in setOf("keyboard-update", "island-update") -> {
                 navigator.push(Route.Settings)
+                val updater = if (intent.getStringExtra(EXTRA_ROUTE) == "island-update") app.islandUpdater else app.keyboardUpdater
                 // Not again when Android recreates this screen with the same intent.
-                val update = app.keyboardUpdater.state.value
-                if (update is UpdateState.ReadyToInstall || update == UpdateState.NeedsPermission) app.keyboardUpdater.install()
+                val update = updater.state.value
+                if (update is UpdateState.ReadyToInstall || update == UpdateState.NeedsPermission) updater.install()
             }
             intent.getStringExtra(EXTRA_ROUTE) == "settings" -> navigator.push(Route.Settings)
             intent.getStringExtra(EXTRA_ROUTE)?.startsWith("run:") == true ->
