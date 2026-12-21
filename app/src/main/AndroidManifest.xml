@@ -79,7 +79,7 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- Dither Keyboard's way in; it checks who is calling itself. -->
+        <!-- The way in for Dither Keyboard and Material Island; it checks who is calling itself. -->
         <provider
             android:name=".bridge.KeyboardLink"
             android:authorities="${applicationId}.link"

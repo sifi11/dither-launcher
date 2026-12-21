@@ -67,6 +67,8 @@ class DitherApp : Application() {
     lateinit var updater: Updater private set
     /** Dither Keyboard has no internet access, so the launcher updates it too. */
     lateinit var keyboardUpdater: Updater private set
+    /** Material Island can update itself, but leaves it to the launcher when both are installed. */
+    lateinit var islandUpdater: Updater private set
     private lateinit var bridge: Bridge
 
     /** True while any of the launcher's screens is visible. */
@@ -116,6 +118,15 @@ class DitherApp : Application() {
                 }
             },
         ), scope) { foreground }
+        islandUpdater = Updater(this, UpdateTarget(
+            "Material Island", "Material-Island", { KeyboardLink.island(this) }, { settings.lastIslandCheck }, { settings.lastIslandCheck = it },
+            found = { version ->
+                if (settings.notifiedIslandUpdate != version) {
+                    settings.notifiedIslandUpdate = version
+                    Notifier.updateAvailable(this, "Material Island", version)
+                }
+            },
+        ), scope) { foreground }
         checkUpdates()
 
         val commands = Commands(this)
@@ -146,6 +157,7 @@ class DitherApp : Application() {
                 apps.reloadLinux()
                 updater.resume()
                 keyboardUpdater.resume()
+                islandUpdater.resume()
                 checkUpdates()
             }
 
@@ -164,6 +176,7 @@ class DitherApp : Application() {
         if (!settings.checkUpdates) return
         updater.check(force = false)
         keyboardUpdater.check(force = false)
+        islandUpdater.check(force = false)
     }
 
     /** The shared instructions every agent reads: how to live in this Ubuntu and use `dither`. */

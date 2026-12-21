@@ -10,7 +10,8 @@ import dev.sifi11.ditherlauncher.DitherApp
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = DitherApp.instance
-        val updater = if (intent.getStringExtra(EXTRA_REPO) == app.keyboardUpdater.target.repo) app.keyboardUpdater else app.updater
+        val repo = intent.getStringExtra(EXTRA_REPO)
+        val updater = listOf(app.keyboardUpdater, app.islandUpdater).firstOrNull { it.target.repo == repo } ?: app.updater
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
