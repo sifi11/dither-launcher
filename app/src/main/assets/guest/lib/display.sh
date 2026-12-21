@@ -4,6 +4,7 @@
 set -uo pipefail
 geometry=${1:-1080x1920}
 dpi=${2:-160}
+fps=${3:-60}
 sock=/run/dither/vnc.sock
 
 pkill -u "$(id -u)" -x Xvnc 2>/dev/null
@@ -17,7 +18,7 @@ xauth -f ~/.Xauthority add :1 . "$(mcookie)"
 
 Xvnc :1 -geometry "$geometry" -depth 24 -dpi "$dpi" -auth ~/.Xauthority \
     -rfbport -1 -rfbunixpath "$sock" -rfbunixmode 0600 -SecurityTypes None \
-    -AlwaysShared -AcceptSetDesktopSize=1 -nolisten tcp -desktop "Dither" &
+    -AlwaysShared -FrameRate "$fps" -AcceptSetDesktopSize=1 -nolisten tcp -desktop "Dither" &
 server=$!
 for _ in $(seq 100); do
     [[ -S $sock ]] && break

@@ -166,6 +166,19 @@ class RfbClientTest {
         assertEquals(0, it.px(0, 0))
     }
 
+    @Test fun aLocalServerIsNotOfferedCompression() {
+        val encodings = java.util.concurrent.CompletableFuture<List<Int>>()
+        Session(local = true) {
+            o.write("RFB 003.008\n".toByteArray()); flush(); bytes(12)
+            o.write(byteArrayOf(1, 1)); flush(); u8(); o.writeInt(0); flush(); u8()
+            serverInit(4, 4, "local")
+            encodings.complete(readInitial())
+            while (true) u8()
+        }.use {
+            assertEquals(listOf(1, 0, -239, -223, -308, -224, -1063131698, 0x574d5666), encodings.get(10, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun copyRectIncludingOverlap() = check({
         hello(8, 1)
         update(hdr(0, 0, 4, 1, 0) + px(1) + px(2) + px(3) + px(4), hdr(2, 0, 4, 1, 1) + cat(0, 0, 0, 0))

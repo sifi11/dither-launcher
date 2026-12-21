@@ -91,7 +91,7 @@ class Navigator {
 @Composable
 fun Root(app: DitherApp, navigator: Navigator) {
     val settings = app.settings
-    DitherTheme(palette = settings.paletteValue, mode = settings.modeValue, ditherIntensity = settings.dither) {
+    DitherTheme(palette = settings.paletteValue, mode = settings.modeValue, ditherIntensity = settings.dither) { BatterySaver(settings.batterySaver) {
         val toasts = remember { ToastState() }
         // The Linux desktop behind windows takes the launcher's background.
         app.display.desktopColor = "#%06X".format(Dither.colors.bg.toArgb() and 0xFFFFFF)
@@ -173,7 +173,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
             }
             AppDrawer(app, navigator, drawer)
         }
-    }
+    } }
 }
 
 /** Bottom padding that clears the floating nav, for scrolling screens under it. */

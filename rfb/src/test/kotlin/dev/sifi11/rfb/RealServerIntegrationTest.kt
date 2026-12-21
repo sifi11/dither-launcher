@@ -15,6 +15,7 @@ import javax.imageio.ImageIO
  * Runs against a real TigerVNC Xvnc. Skipped unless RFB_TEST_ADDR=host:port is set.
  *  RFB_TEST_PASSWORD  VNC password (optional)
  *  RFB_TEST_EXEC      executable that runs its arguments inside the server's X session (for xsetroot, xterm, xclip); optional
+ *  RFB_TEST_LOCAL     set to ask for uncompressed pixels, as the launcher does (optional)
  *  RFB_TEST_PNG_DIR   where to dump a framebuffer PNG (optional)
  */
 class RealServerIntegrationTest {
@@ -28,7 +29,7 @@ class RealServerIntegrationTest {
         assumeNotNull(addr)
         val (host, port) = addr!!.split(":")
         val s = Socket(host, port.toInt()).also { sock = it }
-        client = RfbClient(s.getInputStream(), s.getOutputStream(), System.getenv("RFB_TEST_PASSWORD"), events, { s.close() }).also { it.start() }
+        client = RfbClient(s.getInputStream(), s.getOutputStream(), System.getenv("RFB_TEST_PASSWORD"), events, { s.close() }, System.getenv("RFB_TEST_LOCAL") != null).also { it.start() }
         assertTrue(events.until("connected").startsWith("connected"))
     }
 
@@ -68,7 +69,8 @@ class RealServerIntegrationTest {
         x("xsetroot", "-solid", "#336699")
         eventuallyTrue("solid colour pixels") { pixel(100, 100) == 0xFF336699.toInt() }
         val fb0 = client!!.framebuffer
-        assertEquals(0xFF336699.toInt(), pixel(fb0.width - 1, fb0.height - 1))
+        // Uncompressed rows show up in the framebuffer as they arrive, so the last corner may take a moment longer.
+        eventuallyTrue("the far corner") { pixel(fb0.width - 1, fb0.height - 1) == 0xFF336699.toInt() }
 
         x("xsetroot", "-solid", "#cc2244")
         eventuallyTrue("colour change") { pixel(5, 5) == 0xFFCC2244.toInt() }

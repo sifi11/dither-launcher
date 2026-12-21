@@ -5,3 +5,7 @@ case " $CHROMIUM_FLAGS " in
     *" --no-sandbox "*) ;;
     *) export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --no-first-run" ;;
 esac
+# The launcher's battery saver asks pages not to animate.
+if [ -d /etc/dither/saver ]; then
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --force-prefers-reduced-motion"
+fi

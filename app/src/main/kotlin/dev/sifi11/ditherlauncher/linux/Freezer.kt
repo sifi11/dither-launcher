@@ -1,10 +1,12 @@
 package dev.sifi11.ditherlauncher.linux
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
@@ -16,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -27,11 +30,16 @@ import kotlinx.coroutines.launch
  * such as music playing, a download or a push message.
  *
  * Only open terminals and the Linux display with its apps are paused, and only once the screen
- * has been off for [GRACE_MILLIS]. An agent task runs in a proot of its own, so it keeps working
+ * has been off for [GRACE_MILLIS], or [SAVER_GRACE_MILLIS] with the battery saver on. An agent task runs in a proot of its own, so it keeps working
  * while everything else is paused: the phone then spends its battery on the agent alone, not on a
  * browser left open or the display server behind it. A terminal with an agent running in it is left
  * running too. An install or setup keeps all of Linux running, and starting one wakes everything up
  * again; so does a `dither` command that opens something on the display or in a terminal ([wake]).
+ *
+ * With the battery saver, waking the phone to its lock screen resumes nothing until it's unlocked, and
+ * the display with its apps is also paused when the launcher has been out of sight for [GRACE_MILLIS]
+ * with the screen on. Terminals aren't: one may be serving a page open in the phone's browser. The display
+ * runs on while any agent works, in a task or a terminal, as it may be using it.
  *
  * Under proot every program is traced by proot, and a traced program that is sent SIGSTOP is
  * handed back to proot, which lets it run on. So proot is stopped first and then each of its
@@ -42,8 +50,13 @@ class Freezer(
     private val context: Context,
     private val scope: CoroutineScope,
     private val enabled: () -> Boolean,
-    /** The proot processes that may be paused: terminals and the display's. */
-    private val roots: () -> Collection<Int>,
+    private val saver: () -> Boolean,
+    /** True while any of the launcher's screens can be seen. */
+    private val visible: StateFlow<Boolean>,
+    /** The proot processes behind terminals. */
+    private val terminals: () -> Collection<Int>,
+    /** The proot processes behind the display and the apps on it. */
+    private val display: () -> Collection<Int>,
     /** The commands agents are started with, such as `claude`: a terminal running one isn't paused. */
     private val agents: () -> Collection<String> = { emptyList() },
 ) {
@@ -51,45 +64,83 @@ class Freezer(
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "linux-freezer").apply { isDaemon = true } }
     /** Paused proots and the programs paused with each. Only touched on [worker]. */
     private val frozen = HashMap<Int, List<Int>>()
-    private var screenOn = true
+    /** The screen is on and, with the battery saver, unlocked. */
+    private var awake = true
     private var pending: Job? = null
+    /** Whoever called [wake] has until then, whatever else changes meanwhile. */
+    private var wokenUntil = 0L
 
     fun start() {
-        screenOn = context.getSystemService(PowerManager::class.java).isInteractive
+        val power = context.getSystemService(PowerManager::class.java)
+        awake = power.isInteractive
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
         ContextCompat.registerReceiver(
             context,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    screenOn = intent.action == Intent.ACTION_SCREEN_ON
+                    awake = when (intent.action) {
+                        Intent.ACTION_SCREEN_OFF -> false
+                        Intent.ACTION_SCREEN_ON -> !saver() || !keyguard.isKeyguardLocked
+                        else -> true // Unlocked.
+                    }
                     update()
                 }
             },
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         // A task starting or ending changes nothing by itself, but an agent's terminal may have finished meanwhile.
         scope.launch { Keepalive.busy.collect { update() } }
         scope.launch { Keepalive.working.collect { update() } }
+        scope.launch {
+            visible.collect { seen ->
+                // On screen means unlocked, should Android not have said so.
+                if (seen && power.isInteractive) awake = true
+                update()
+            }
+        }
     }
 
-    /** Pauses or resumes to match the screen, what's busy and the setting. Call on the main thread. */
+    private fun wanted(): Pause =
+        wanted(awake, visible.value, Keepalive.working.value, Keepalive.busy.value, enabled(), saver())
+
+    /** Pauses or resumes to match the screen, what's busy and the settings. Call on the main thread. */
     fun update() {
         pending?.cancel()
         pending = null
-        if (screenOn || Keepalive.working.value || !enabled()) {
-            worker.execute(::thaw)
+        val now = wanted()
+        if (now == Pause.Nothing) {
+            worker.execute { thaw() }
             return
         }
-        pending = scope.launch {
-            delay(GRACE_MILLIS)
-            if (screenOn || Keepalive.working.value || !enabled()) return@launch
-            val pids = roots().filter { it > 1 }
-            val bins = agents().toSet()
-            worker.execute { freeze(pids, bins) }
+        if (now == Pause.Display) {
+            // Terminals paused with the screen off carry on; the display needn't start only to be paused again.
+            val keep = display().toSet()
+            worker.execute { thaw(keep) }
         }
+        pending = scope.launch {
+            val grace = if (now == Pause.Everything && saver()) SAVER_GRACE_MILLIS else GRACE_MILLIS
+            delay(maxOf(grace, wokenUntil - SystemClock.uptimeMillis()))
+            val still = wanted()
+            if (still == Pause.Nothing) return@launch
+            val shells = terminals().filter { it > 1 }
+            val apps = display().filter { it > 1 }
+            val bins = agents().toSet()
+            worker.execute {
+                if (still == Pause.Everything) freeze(shells + apps, bins)
+                else if (!anyAgent(shells, bins)) freeze(apps, bins)
+            }
+        }
+    }
+
+    private fun anyAgent(roots: List<Int>, bins: Set<String>): Boolean {
+        if (roots.isEmpty()) return false
+        val processes = Proc.all()
+        return roots.any { root -> members(root, processes).any { runsAgent(Proc.cmdline(it), bins) } }
     }
 
     /**
@@ -98,8 +149,11 @@ class Freezer(
      * Safe from any thread.
      */
     fun wake() {
-        worker.execute(::thaw)
-        scope.launch(Dispatchers.Main) { update() }
+        worker.execute { thaw() }
+        scope.launch(Dispatchers.Main) {
+            wokenUntil = SystemClock.uptimeMillis() + GRACE_MILLIS
+            update()
+        }
     }
 
     private fun freeze(pids: List<Int>, bins: Set<String>) {
@@ -117,13 +171,14 @@ class Freezer(
             members.forEach { signal(it, OsConstants.SIGSTOP) }
             frozen[root] = members
         }
-        Log.i(TAG, "Paused ${frozen.size} Linux sessions while the screen is off; ${candidates.size - todo.size} left running for an agent")
+        Log.i(TAG, "Paused ${frozen.size} Linux sessions while nobody is using them; ${candidates.size - todo.size} left running for an agent")
     }
 
-    private fun thaw() {
-        if (frozen.isEmpty()) return
-        val was = HashMap(frozen)
-        frozen.clear()
+    /** Resumes everything paused, except the proots in [keep]. */
+    private fun thaw(keep: Set<Int> = emptySet()) {
+        val was = frozen.filterKeys { it !in keep }
+        if (was.isEmpty()) return
+        frozen.keys.removeAll(was.keys)
         was.keys.forEach { signal(it, OsConstants.SIGCONT) }
         // proot lets its programs go on its own. Should one stay stopped anyway, it's sent on its way.
         Thread.sleep(250)
@@ -132,6 +187,8 @@ class Freezer(
     }
 
     private fun signal(pid: Int, signal: Int): Boolean = runCatching { Os.kill(pid, signal) }.isSuccess
+
+    enum class Pause { Nothing, Display, Everything }
 
     /** A process as /proc tells it: its parent, and the process tracing it (0 for none). */
     data class Proc(val pid: Int, val parent: Int, val tracer: Int) {
@@ -158,6 +215,15 @@ class Freezer(
     companion object {
         private const val TAG = "DitherFreezer"
         const val GRACE_MILLIS = 60_000L
+        const val SAVER_GRACE_MILLIS = 15_000L
+
+        /** What should be paused, once the grace is over. [working] is an install or setup, [busy] that or an agent task. */
+        fun wanted(awake: Boolean, visible: Boolean, working: Boolean, busy: Boolean, enabled: Boolean, saver: Boolean): Pause = when {
+            !enabled || working -> Pause.Nothing
+            !awake -> Pause.Everything
+            saver && !visible && !busy -> Pause.Display
+            else -> Pause.Nothing
+        }
 
         /** Programs that run a script named after them, as `node ~/.local/bin/codex` does. */
         private val interpreters = setOf("node", "nodejs", "bun", "deno", "python", "python3")

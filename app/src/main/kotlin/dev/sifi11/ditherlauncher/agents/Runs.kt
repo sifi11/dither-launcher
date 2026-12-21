@@ -290,7 +290,8 @@ class Runs(
                 // Nobody sees it while the launcher is in the background; the finished turn is built from the stream itself.
                 DitherApp.instance.visible.first { it }
                 show(withContext(Dispatchers.Default) { synchronized(stream) { stream.parts() } })
-                delay(60)
+                // Each showing lays the whole answer out again.
+                delay(if (settings.batterySaver) 250 else 60)
             }
         }
         try {

@@ -3,8 +3,10 @@ package dev.sifi11.ditherlauncher.terminal
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,12 +22,11 @@ class TermTab(val id: Int, val label: String, val agentId: String?) {
     lateinit var session: TerminalSession
     var title by mutableStateOf(label)
     var finished by mutableStateOf(false)
-    /** Bumped on every output, so the UI can tell which tabs changed. */
-    var activity by mutableIntStateOf(0)
     var view: TerminalView? = null
 }
 
-class Terminals(private val context: Context, private val linux: Linux) {
+class Terminals(private val context: Context, private val linux: Linux, private val saver: () -> Boolean) {
+    private val main = Handler(Looper.getMainLooper())
     val tabs = mutableStateListOf<TermTab>()
     var current by mutableStateOf<TermTab?>(null)
     private var nextId = 1
@@ -79,8 +80,22 @@ class Terminals(private val context: Context, private val linux: Linux) {
     fun refreshColors() = tabs.forEach { runCatching { it.session.refreshColors() } }
 
     private inner class Client(private val tab: TermTab) : TerminalSessionClient {
+        private var drawn = 0L
+        private var waiting = false
+
         override fun onTextChanged(changedSession: TerminalSession) {
-            tab.activity++
+            if (waiting) return
+            // What's typed shows at once; output that keeps coming is drawn 20 times a second at most.
+            val wait = if (saver()) drawn + SAVER_GAP_MILLIS - SystemClock.uptimeMillis() else 0L
+            if (wait <= 0) draw() else {
+                waiting = true
+                main.postDelayed(::draw, wait)
+            }
+        }
+
+        private fun draw() {
+            waiting = false
+            drawn = SystemClock.uptimeMillis()
             tab.view?.onScreenUpdated()
         }
 
@@ -118,6 +133,8 @@ class Terminals(private val context: Context, private val linux: Linux) {
     }
 
     companion object {
+        private const val SAVER_GAP_MILLIS = 50L
+
         fun shellQuote(s: String) = if (s.isNotEmpty() && s.all { it.isLetterOrDigit() || it in "-_./=:@%+," }) s else "'" + s.replace("'", "'\\''") + "'"
         fun shellJoin(argv: List<String>) = argv.joinToString(" ") { shellQuote(it) }
     }

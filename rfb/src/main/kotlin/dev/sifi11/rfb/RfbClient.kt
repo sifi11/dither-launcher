@@ -59,6 +59,11 @@ class RfbClient(
     private val password: String?,
     private val listener: RfbListener,
     private val onClose: () -> Unit = {},
+    /**
+     * The server is on this device, so pixels come uncompressed: squeezing them to cross a local
+     * socket costs both ends far more than copying them does.
+     */
+    private val local: Boolean = false,
 ) {
     @Volatile var framebuffer: Framebuffer = Framebuffer(0, 0)
         private set
@@ -274,7 +279,9 @@ class RfbClient(
 
         send(ByteBuffer.allocate(20).put(0).put(0).putShort(0).put(32).put(24).put(0).put(1)
             .putShort(255).putShort(255).putShort(255).put(16).put(8).put(0).put(0).put(0).put(0).array())
-        val encs = intArrayOf(ENC_ZRLE, ENC_HEXTILE, ENC_COPYRECT, ENC_RAW, ENC_CURSOR, ENC_DESKTOP_SIZE,
+        // The compressed ones aren't even offered to a local server, which would otherwise pick them.
+        val pixels = if (local) intArrayOf(ENC_COPYRECT, ENC_RAW) else intArrayOf(ENC_ZRLE, ENC_HEXTILE, ENC_COPYRECT, ENC_RAW)
+        val encs = pixels + intArrayOf(ENC_CURSOR, ENC_DESKTOP_SIZE,
             ENC_EXT_DESKTOP_SIZE, ENC_LAST_RECT, ENC_EXT_CLIPBOARD, ENC_VMWARE_CURSOR_POS)
         val eb = ByteBuffer.allocate(4 + 4 * encs.size).put(2).put(0).putShort(encs.size.toShort())
         for (e in encs) eb.putInt(e)

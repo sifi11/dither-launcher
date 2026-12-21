@@ -105,6 +105,7 @@ class Events : RfbListener {
 class Session(
     password: String? = null,
     wrap: (OutputStream) -> OutputStream = { it },
+    local: Boolean = false,
     script: Srv.() -> Unit,
 ) : AutoCloseable {
     private val ss = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
@@ -115,7 +116,7 @@ class Session(
     private val thread = Thread {
         try { Srv(srvSock).script() } catch (e: Throwable) { serverError = e }
     }.apply { isDaemon = true; start() }
-    val client = RfbClient(sock.getInputStream(), wrap(sock.getOutputStream()), password, events, { sock.close() })
+    val client = RfbClient(sock.getInputStream(), wrap(sock.getOutputStream()), password, events, { sock.close() }, local)
 
     init { client.start() }
     fun join() { thread.join(10_000); serverError?.let { throw AssertionError("server script failed", it) } }
