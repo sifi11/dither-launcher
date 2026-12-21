@@ -26,13 +26,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,14 +74,22 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.terminal.TermTab
 
 @Composable
-fun TerminalScreen(app: DitherApp, navigator: Navigator) {
+fun TerminalScreen(app: DitherApp, navigator: Navigator, lock: SwipeLock, active: Boolean) {
     val terminals = app.terminals
     val colors = Dither.colors
-    LaunchedEffect(app.linux.ready) {
-        if (app.linux.ready && terminals.tabs.isEmpty()) terminals.open()
+    LaunchedEffect(app.linux.ready, active) {
+        if (active && app.linux.ready && terminals.tabs.isEmpty()) terminals.open()
     }
     val keys = remember { ExtraKeys() }
-    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().imePadding().navigationBarsPadding()) {
+    DisposableEffect(lock) {
+        onDispose {
+            lock.selecting = false
+            lock.keysHeld = 0
+        }
+    }
+    // Above the nav, or above the keyboard, which the nav makes way for.
+    val below = WindowInsets.navigationBars.add(WindowInsets(bottom = NavSpace)).union(WindowInsets.ime)
+    Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().windowInsetsPadding(below)) {
         TabBar(app, navigator)
         val tab = terminals.current
         if (!app.linux.ready) {
@@ -89,9 +101,9 @@ fun TerminalScreen(app: DitherApp, navigator: Navigator) {
             return@Column
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 4.dp)) {
-            TerminalPane(app, tab, keys, colors)
+            TerminalPane(app, tab, keys, colors, lock, active)
         }
-        ExtraKeyRow(app, keys)
+        ExtraKeyRow(keys, lock)
     }
 }
 
@@ -130,7 +142,7 @@ class ExtraKeys {
 }
 
 @Composable
-private fun TerminalPane(app: DitherApp, tab: TermTab, keys: ExtraKeys, colors: DitherColors) {
+private fun TerminalPane(app: DitherApp, tab: TermTab, keys: ExtraKeys, colors: DitherColors, lock: SwipeLock, active: Boolean) {
     val density = LocalDensity.current
     val textPx = with(density) { app.settings.terminalTextSp.dp.toPx() }.toInt()
     AndroidView(
@@ -144,17 +156,19 @@ private fun TerminalPane(app: DitherApp, tab: TermTab, keys: ExtraKeys, colors: 
         modifier = Modifier.fillMaxSize(),
         update = { view ->
             keys.view = view
-            view.setTerminalViewClient(ViewClient(app, tab, keys, view))
+            view.setTerminalViewClient(ViewClient(app, tab, keys, view, lock))
             view.setTextSize(textPx)
             applyColors(view, colors)
             if (view.currentSession !== tab.session) {
                 view.attachSession(tab.session)
                 tab.view = view
-                // Hardware keyboards type straight into the terminal, without a tap first.
-                view.post { view.requestFocus() }
             }
         },
     )
+    LaunchedEffect(tab, active) {
+        // Hardware keyboards type straight into the terminal, without a tap first.
+        if (active) keys.view?.let { view -> view.post { view.requestFocus() } }
+    }
     DisposableEffect(tab) {
         onDispose { if (tab.view === keys.view) tab.view = null }
     }
@@ -173,7 +187,7 @@ private fun applyColors(view: TerminalView, colors: DitherColors) {
     view.setColors(colors.text.toArgb(), colors.bg.toArgb(), colors.accent.toArgb(), if (colors.isDark) dark else light)
 }
 
-private class ViewClient(val app: DitherApp, val tab: TermTab, val keys: ExtraKeys, val view: TerminalView) : TerminalViewClient {
+private class ViewClient(val app: DitherApp, val tab: TermTab, val keys: ExtraKeys, val view: TerminalView, val lock: SwipeLock) : TerminalViewClient {
     override fun onScale(scale: Float): Float {
         if (scale < 0.9f || scale > 1.1f) {
             val next = (app.settings.terminalTextSp * scale).coerceIn(8f, 24f)
@@ -193,7 +207,7 @@ private class ViewClient(val app: DitherApp, val tab: TermTab, val keys: ExtraKe
     override fun shouldEnforceCharBasedInput() = true
     override fun shouldUseCtrlSpaceWorkaround() = false
     override fun isTerminalViewSelected() = true
-    override fun copyModeChanged(copyMode: Boolean) {}
+    override fun copyModeChanged(copyMode: Boolean) { lock.selecting = copyMode }
 
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
         if (tab.finished && keyCode == KeyEvent.KEYCODE_ENTER) {
@@ -270,7 +284,7 @@ private fun send(key: Key, keys: ExtraKeys) {
 }
 
 @Composable
-private fun ExtraKeyRow(app: DitherApp, keys: ExtraKeys) {
+private fun ExtraKeyRow(keys: ExtraKeys, lock: SwipeLock) {
     val colors = Dither.colors
     val haptics = LocalHapticFeedback.current
     Column(
@@ -293,15 +307,21 @@ private fun ExtraKeyRow(app: DitherApp, keys: ExtraKeys) {
                                     source.emit(press)
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     send(current, keys)
-                                    val released = coroutineScope {
-                                        val repeater = if ((current as? Key.Code)?.repeats == true) launch {
-                                            delay(400)
-                                            while (true) {
-                                                send(current, keys)
-                                                delay(45)
-                                            }
-                                        } else null
-                                        tryAwaitRelease().also { repeater?.cancel() }
+                                    // A finger drifting off a key goes on holding it, rather than swiping the tab away.
+                                    lock.keysHeld++
+                                    val released = try {
+                                        coroutineScope {
+                                            val repeater = if ((current as? Key.Code)?.repeats == true) launch {
+                                                delay(400)
+                                                while (true) {
+                                                    send(current, keys)
+                                                    delay(45)
+                                                }
+                                            } else null
+                                            tryAwaitRelease().also { repeater?.cancel() }
+                                        }
+                                    } finally {
+                                        lock.keysHeld = (lock.keysHeld - 1).coerceAtLeast(0)
                                     }
                                     source.emit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                                 })

@@ -163,7 +163,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
             val active = app.runs.active
             if (active.isNotEmpty()) {
                 item(key = "working") { SectionHeader("Working", count = active.size.toString()) }
-                items(active, key = { "a-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id)) { navigator.push(Route.Task(run.id)) } }
+                items(active, key = { "a-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
             }
             if (app.cards.all.isNotEmpty()) {
                 item(key = "cards") { SectionHeader("From your agents") }
@@ -174,7 +174,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
                 item(key = "recent") {
                     SectionHeader("Recent tasks", actionLabel = if (app.runs.all.size > 4) "See all" else null, onAction = { navigator.push(Route.Tasks) })
                 }
-                items(recent, key = { "r-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id)) { navigator.push(Route.Task(run.id)) } }
+                items(recent, key = { "r-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
             }
             if (app.runs.all.isEmpty() && app.cards.all.isEmpty() && linuxState == LinuxState.Ready) {
                 item(key = "ideas") {
@@ -196,7 +196,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
 
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()
-                .padding(bottom = if (imeVisible) 8.dp else 84.dp),
+                .padding(bottom = if (imeVisible) 8.dp else NavSpace),
         ) {
             if (prompt.isBlank() || !typing) Dock(app)
             if (prompt.startsWith("/")) SlashMenu(app, app.currentAgent, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
@@ -311,13 +311,14 @@ private fun LinuxCard(app: DitherApp, state: LinuxState) {
     }
 }
 
+/** [besideTabs] leaves swipes towards the next tab to the tabs, so that only the other way deletes. */
 @Composable
-fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, besideTabs: Boolean = false, onClick: () -> Unit) {
     val spec = app.agents.spec(run.agentId)
     val last = (if (run.running) run.live.lastOrNull { it.text.isNotBlank() }?.text else run.turns.lastOrNull()?.output).orEmpty()
         .lineSequence().lastOrNull { it.isNotBlank() }?.trim()
     // Deleting a working task would stop its agent, which can't be undone.
-    SwipeToDelete({ deleteWithUndo(app, run) }, modifier, enabled = !run.running) {
+    SwipeToDelete({ deleteWithUndo(app, run) }, modifier, enabled = !run.running, oneWay = besideTabs) {
         ListRow(
             run.title,
             // The swipe, for screen readers.
