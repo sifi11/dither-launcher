@@ -68,7 +68,6 @@ import design.dither.components.CircleStyle
 import design.dither.components.DitherChip
 import design.dither.components.DitherSheet
 import design.dither.components.DitherSwitch
-import design.dither.components.Equalizer
 import design.dither.components.ListRow
 import design.dither.components.Overline
 import design.dither.components.PillButton
@@ -325,7 +324,7 @@ fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, onClick: () 
         current = run.running,
         onClick = onClick,
         leading = { AgentMark(spec, size = 40.dp, active = run.running) },
-        trailing = if (run.running) ({ Equalizer(true, Modifier.padding(end = 14.dp)) }) else null,
+        trailing = if (run.running) ({ RunningMark(Modifier.padding(end = 14.dp)) }) else null,
     )
 }
 
