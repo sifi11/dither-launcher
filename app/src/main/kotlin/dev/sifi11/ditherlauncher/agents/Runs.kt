@@ -198,11 +198,21 @@ class Runs(
         run.job?.cancel()
     }
 
-    fun delete(run: Run) {
+    /** Deletes a task but not its folder. Calling what this returns puts a finished task back in its place. */
+    fun delete(run: Run): () -> Unit {
         stop(run)
         run.asides.toList().forEach { dismiss(run, it) }
+        // Found again by its neighbour: tasks may be added or moved before it's put back.
+        val next = all.getOrNull(all.indexOf(run) + 1)
         all.remove(run)
         File(dir, "${run.id}.json").delete()
+        return {
+            if (run !in all) {
+                val at = all.indexOf(next)
+                all.add(if (at >= 0) at else all.size, run)
+                save(run)
+            }
+        }
     }
 
     suspend fun await(run: Run): Turn {

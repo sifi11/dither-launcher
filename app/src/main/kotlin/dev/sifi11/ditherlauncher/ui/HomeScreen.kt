@@ -55,6 +55,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -313,20 +316,38 @@ fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, onClick: () 
     val spec = app.agents.spec(run.agentId)
     val last = (if (run.running) run.live.lastOrNull { it.text.isNotBlank() }?.text else run.turns.lastOrNull()?.output).orEmpty()
         .lineSequence().lastOrNull { it.isNotBlank() }?.trim()
-    ListRow(
-        run.title,
-        modifier,
-        supporting = when {
-            run.running -> last ?: "${spec?.name ?: run.agentId} is starting…"
-            run.failed -> "Stopped · ${last ?: "no output"}"
-            else -> last ?: "Done"
-        },
-        meta = if (run.running) null else ago(run.updated),
-        current = run.running,
-        onClick = onClick,
-        leading = { AgentMark(spec, size = 40.dp, active = run.running) },
-        trailing = if (run.running) ({ RunningMark(Modifier.padding(end = 14.dp)) }) else null,
-    )
+    // Deleting a working task would stop its agent, which can't be undone.
+    SwipeToDelete({ deleteWithUndo(app, run) }, modifier, enabled = !run.running) {
+        ListRow(
+            run.title,
+            // The swipe, for screen readers.
+            if (run.running) Modifier else Modifier.semantics {
+                customActions = listOf(CustomAccessibilityAction("Delete task") { deleteWithUndo(app, run); true })
+            },
+            supporting = when {
+                run.running -> last ?: "${spec?.name ?: run.agentId} is starting…"
+                run.failed -> "Stopped · ${last ?: "no output"}"
+                else -> last ?: "Done"
+            },
+            meta = if (run.running) null else ago(run.updated),
+            current = run.running,
+            onClick = onClick,
+            leading = { AgentMark(spec, size = 40.dp, active = run.running) },
+            trailing = if (run.running) ({ RunningMark(Modifier.padding(end = 14.dp)) }) else null,
+        )
+    }
+}
+
+/** Deletes a task and its unsent reply, and offers to bring both back. */
+private fun deleteWithUndo(app: DitherApp, run: Run) {
+    var draft by app.drafts.task(run.id)
+    val unsent = draft
+    draft = ""
+    val restore = app.runs.delete(run)
+    UiBus.send(UiEvent.Toast("Task deleted", "Undo") {
+        restore()
+        draft = unsent
+    })
 }
 
 @Composable

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.toArgb
@@ -40,6 +41,7 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
+import kotlinx.coroutines.delay
 
 sealed interface Route {
     data object Home : Route
@@ -99,7 +101,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
         LaunchedEffect(Unit) {
             UiBus.events.collect { event ->
                 when (event) {
-                    is UiEvent.Toast -> toasts.show(event.text)
+                    is UiEvent.Toast -> toasts.show(event.text, event.actionLabel, event.onAction)
                     is UiEvent.ShowRun -> navigator.push(Route.Task(event.id))
                     is UiEvent.ShowTerminal -> {
                         app.terminals.get(event.id)?.let { app.terminals.current = it }
@@ -109,6 +111,14 @@ fun Root(app: DitherApp, navigator: Navigator) {
                     UiEvent.ShowHome -> navigator.tab(Route.Home)
                 }
             }
+        }
+        // The design system leaves a toast up until it's swiped away or replaced.
+        val accessibility = LocalAccessibilityManager.current
+        LaunchedEffect(toasts.current) {
+            val toast = toasts.current ?: return@LaunchedEffect
+            // Android's "time to take action" setting can ask for longer.
+            delay(accessibility?.calculateRecommendedTimeoutMillis(TOAST_MILLIS, containsText = true, containsControls = toast.message.actionLabel != null) ?: TOAST_MILLIS)
+            toasts.dismiss(toast)
         }
         BackHandler(enabled = true) { navigator.back() }
 
@@ -175,6 +185,8 @@ fun Root(app: DitherApp, navigator: Navigator) {
         }
     } }
 }
+
+private const val TOAST_MILLIS = 5_000L
 
 /** Bottom padding that clears the floating nav, for scrolling screens under it. */
 val NavClearance = 104.dp
