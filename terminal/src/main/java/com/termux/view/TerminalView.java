@@ -186,6 +186,9 @@ public final class TerminalView extends View {
                     sendMouseEventCode(e, TerminalEmulator.MOUSE_LEFT_BUTTON_MOVED, true);
                 } else {
                     scrolledWithFinger = true;
+                    // Scrolling keeps the finger, however far it then drifts sideways. A swipe that starts out
+                    // sideways is left for the parent to take.
+                    if (Math.abs(distanceY) > Math.abs(distanceX)) keepTouches();
                     distanceY += mScrollRemainder;
                     int deltaRows = (int) (distanceY / mRenderer.mFontLineSpacing);
                     mScrollRemainder = distanceY - deltaRows * mRenderer.mFontLineSpacing;
@@ -240,6 +243,9 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onDown(float x, float y) {
+                // The last touch may have been taken by the parent, which ends it without an onUp().
+                scrolledWithFinger = false;
+                mScrollRemainder = 0.0f;
                 // Why is true not returned here?
                 // https://developer.android.com/training/gestures/detector.html#detect-a-subset-of-supported-gestures
                 // Although setting this to true still does not solve the following errors when long pressing in terminal view text area
@@ -599,12 +605,19 @@ public final class TerminalView extends View {
         return false;
     }
 
+    /** Keeps the parent from taking over the current touch, for a swipe of its own. */
+    private void keepTouches() {
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     @TargetApi(23)
     public boolean onTouchEvent(MotionEvent event) {
         if (mEmulator == null) return true;
         final int action = event.getAction();
+        // A second finger is a pinch.
+        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) keepTouches();
 
         if (isSelectingText()) {
             updateFloatingToolbarVisibility(event);

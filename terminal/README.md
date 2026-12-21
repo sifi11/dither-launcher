@@ -27,5 +27,6 @@ Emulator (`TerminalEmulator`, `TerminalSession`, `TerminalColors`)
 View (`TerminalView`)
 - Usable from Compose / code: new `TerminalView(Context)` constructor, default 14sp monospace renderer, no-op `TerminalViewClient` until set (no NPE without session or client), focusable by default, background colour from the scheme when no session is attached.
 - `setColors(fg, bg, cursor, ansi16)` helper; `onFocusChanged` / `onWindowFocusChanged` focus reporting.
+- Scrolling up or down and pinching keep the touch from the parent (`requestDisallowInterceptTouchEvent`); a sideways swipe is left to it, for the launcher's tabs.
 
 Tests: upstream `terminal-emulator` unit tests (all of them, unmodified except `OperatingSystemControlTest.disabledTestSetClipboard` enabled as `testSetClipboard`) plus `ModernTuiTest`.

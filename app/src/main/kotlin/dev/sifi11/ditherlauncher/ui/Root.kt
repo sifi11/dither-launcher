@@ -2,12 +2,11 @@ package dev.sifi11.ditherlauncher.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +41,7 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 sealed interface Route {
@@ -54,21 +55,30 @@ sealed interface Route {
     data class Task(val id: String) : Route
 }
 
-private val tabs = listOf(Route.Home, Route.Apps, Route.Agents, Route.Terminal)
-
 /** Where the launcher is. The first entry is always a tab; screens stack above it. */
 class Navigator {
     val stack = mutableStateListOf<Route>(Route.Home)
     val current get() = stack.last()
+    val tab get() = stack.first()
 
     /** Counts trips to a tab, so pressing Home while already there can still put the drawer away. */
     var visits by mutableIntStateOf(0)
         private set
 
+    /** Whether the last trip to a tab began on a screen above the tabs, with nothing to slide along. */
+    var jumped = false
+        private set
+
     fun tab(route: Route) {
+        jumped = stack.size > 1
         visits++
         stack.clear()
         stack.add(route)
+    }
+
+    /** A swipe has come to rest on this tab. */
+    fun settle(route: Route) {
+        if (tab != route) stack[0] = route
     }
 
     fun push(route: Route) {
@@ -126,18 +136,24 @@ fun Root(app: DitherApp, navigator: Navigator) {
         val route = navigator.current
         val drawer = rememberDrawerState()
         LaunchedEffect(route, navigator.visits) { drawer.close() }
-        val showNav = !setup && route in tabs && route != Route.Terminal
+        val onTabs = !setup && route in tabs
+        val pager = rememberTabPager(navigator)
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
         // The Apps page lets the wallpaper through. Everything else keeps a solid background.
-        val through = settings.wallpaper && !setup && route == Route.Apps
-        val background by animateColorAsState(if (through) Dither.colors.bg.copy(alpha = settings.wallpaperTint.coerceIn(0f, 1f)) else Dither.colors.bg, tween(160), label = "background")
+        val reveal by animateFloatAsState(if (settings.wallpaper && onTabs) 1f else 0f, tween(160), label = "wallpaper")
+        val bg = Dither.colors.bg
+        val tint = settings.wallpaperTint.coerceIn(0f, 1f)
 
         OverlayScaffold(
-            Modifier.fillMaxSize().background(background),
+            Modifier.fillMaxSize().drawBehind {
+                // Fades with the swipe. The position is only read while drawing, so moving the tabs recomposes nothing here.
+                val near = (1f - abs(pager.position - tabs.indexOf(Route.Apps))).coerceAtLeast(0f)
+                drawRect(bg, alpha = 1f - (1f - tint) * near * reveal)
+            },
             foreground = { blocked ->
                 // Sheets and dialogs cover the nav rather than sit under it.
-                val nav = showNav && !imeVisible && !blocked && !drawer.covering
+                val nav = onTabs && !imeVisible && !blocked && !drawer.covering
                 Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (nav) 12.dp else 0.dp)) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
                     if (nav) Box(
@@ -151,7 +167,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
                                 NavDestination("Agents", Glyphs.Agent),
                                 NavDestination("Terminal", Glyphs.Terminal),
                             ),
-                            tabs.indexOf(route).coerceAtLeast(0),
+                            pager.targetPage,
                             { navigator.tab(tabs[it]) },
                         )
                     }
@@ -165,15 +181,13 @@ fun Root(app: DitherApp, navigator: Navigator) {
             AnimatedContent(
                 route,
                 transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
-                contentKey = { it::class },
+                // The tabs are one screen here. Moving between them is the pager's.
+                contentKey = { if (it in tabs) "tabs" else it::class },
                 label = "route",
             ) { shown ->
                 Box(Modifier.fillMaxSize()) {
                     when (shown) {
-                        Route.Home -> HomeScreen(app, navigator, drawer)
-                        Route.Apps -> AppsScreen(app, drawer)
-                        Route.Agents -> AgentsScreen(app, navigator)
-                        Route.Terminal -> TerminalScreen(app, navigator)
+                        Route.Home, Route.Apps, Route.Agents, Route.Terminal -> Tabs(app, navigator, drawer, pager)
                         Route.Display -> DisplayScreen(app, navigator)
                         Route.Settings -> SettingsScreen(app, navigator)
                         Route.Tasks -> TasksScreen(app, navigator)
@@ -190,3 +204,6 @@ private const val TOAST_MILLIS = 5_000L
 
 /** Bottom padding that clears the floating nav, for scrolling screens under it. */
 val NavClearance = 104.dp
+
+/** The height the floating nav takes up, with a little room above it, for what sits right on top of it. */
+val NavSpace = 84.dp
