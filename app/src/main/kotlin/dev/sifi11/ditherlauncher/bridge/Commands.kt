@@ -184,7 +184,7 @@ class Commands(private val app: DitherApp) {
             title = title,
             body = flags["body"] ?: old?.body.orEmpty(),
             progress = if ("progress" in flags) progress else old?.progress,
-            actionLabel = flags["button"] ?: old?.actionLabel,
+            actionLabel = (flags["button"] ?: old?.actionLabel)?.ifBlank { null },
             actionUrl = flags["url"] ?: old?.actionUrl.takeIf { "run" !in flags && "prompt" !in flags },
             actionRun = flags["run"] ?: old?.actionRun.takeIf { "url" !in flags && "prompt" !in flags },
             actionPrompt = flags["prompt"] ?: old?.actionPrompt.takeIf { "url" !in flags && "run" !in flags },
