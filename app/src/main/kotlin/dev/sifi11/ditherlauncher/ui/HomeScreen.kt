@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -361,9 +362,20 @@ private fun CardView(app: DitherApp, card: Card, modifier: Modifier) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(card.title, Modifier.weight(1f), style = Dither.type.bodyStrong, color = colors.text)
+            if (card.refresh != null) {
+                CircleIconButton(Icons.Rounded.Refresh, "Refresh card", { app.refreshCard(card) }, size = CircleSize.S, enabled = card.id !in app.cards.refreshing)
+            }
             CircleIconButton(Icons.Rounded.Close, "Remove card", { app.cards.remove(card.id) }, size = CircleSize.S)
         }
         if (card.body.isNotBlank()) Text(card.body, Modifier.padding(end = 8.dp), style = Dither.type.body, color = colors.textSecondary)
+        card.links.forEach { link ->
+            Text(
+                link.text,
+                Modifier.fillMaxWidth().padding(end = 8.dp).clip(RoundedCornerShape(10.dp))
+                    .tappable({ app.openLink(link.url) }, onClickLabel = "Open link").padding(vertical = 8.dp),
+                style = Dither.type.body, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
         card.progress?.let { p ->
             Spacer(Modifier.height(10.dp))
             DitherProgressBar({ p }, Modifier.fillMaxWidth().padding(end = 8.dp))

@@ -22,6 +22,7 @@ import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.agents.AgentStatus
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.home.Card
+import dev.sifi11.ditherlauncher.home.CardLink
 import dev.sifi11.ditherlauncher.linux.GuestFs
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -173,7 +174,7 @@ class Commands(private val app: DitherApp) {
 
     private fun card(args: List<String>): BridgeReply {
         val (flags, words) = options(args)
-        val id = words.firstOrNull() ?: return usage("dither card <id> --title T [--body B] [--progress 0..1] [--button Label --url U|--run CMD|--prompt P] | dither card <id> --remove")
+        val id = words.firstOrNull() ?: return usage("dither card <id> --title T [--body B] [--progress 0..1] [--link \"URL Text\"]... [--refresh CMD] [--button Label --url U|--run CMD|--prompt P] | dither card <id> --remove")
         if ("remove" in flags) return if (app.cards.remove(id)) ok("") else BridgeReply(404, "No card $id")
         val old = app.cards.all.firstOrNull { it.id == id }
         val title = flags["title"] ?: old?.title ?: return usage("dither card $id --title <title>")
@@ -187,6 +188,8 @@ class Commands(private val app: DitherApp) {
             actionUrl = flags["url"] ?: old?.actionUrl.takeIf { "run" !in flags && "prompt" !in flags },
             actionRun = flags["run"] ?: old?.actionRun.takeIf { "url" !in flags && "prompt" !in flags },
             actionPrompt = flags["prompt"] ?: old?.actionPrompt.takeIf { "url" !in flags && "run" !in flags },
+            links = CardLink.fromArgs(args) ?: old?.links.orEmpty(),
+            refresh = (flags["refresh"] ?: old?.refresh)?.ifBlank { null },
         )
         app.cards.put(card)
         return ok("")
@@ -288,6 +291,8 @@ class Commands(private val app: DitherApp) {
               toast <text>                    show a short message on screen
               card <id> --title T [--body B] [--progress 0..1]
                         [--button Label (--url U | --run CMD | --prompt P)]
+                        [--link "URL Text"]...  a line that opens a link; repeat for more
+                        [--refresh CMD]       an icon that runs CMD in the background
                                               add or update a home-screen card
               card <id> --remove              remove a card;  cards  lists them
               copy [text]                     copy text (or stdin) to the clipboard
