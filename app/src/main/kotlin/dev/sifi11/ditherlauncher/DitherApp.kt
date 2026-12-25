@@ -46,6 +46,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class DitherApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -353,11 +354,31 @@ class DitherApp : Application() {
         return Slash.Handled
     }
 
+    fun openLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { UiBus.send(UiEvent.Toast("Nothing on this phone opens $url")) }
+    }
+
+    /** Runs a card's refresh command out of sight. The command updates the card itself, with `dither card`. */
+    fun refreshCard(card: Card) {
+        val command = card.refresh ?: return
+        if (card.id in cards.refreshing) return
+        cards.refreshing += card.id
+        scope.launch {
+            try {
+                val result = withTimeoutOrNull(CARD_REFRESH_MILLIS) { linux.guest.run(listOf("/bin/bash", "-lc", command), keep = 4096) }
+                if (result?.ok != true) UiBus.send(UiEvent.Toast("Couldn't refresh ${card.title}"))
+            } catch (e: java.io.IOException) {
+                UiBus.send(UiEvent.Toast("Couldn't refresh ${card.title}"))
+            } finally {
+                cards.refreshing -= card.id
+            }
+        }
+    }
+
     fun cardAction(card: Card) {
         when {
-            card.actionUrl != null -> runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(card.actionUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
+            card.actionUrl != null -> openLink(card.actionUrl)
             card.actionRun != null -> {
                 val tab = terminals.open(listOf("/bin/bash", "-lc", card.actionRun), label = card.title)
                 UiBus.send(UiEvent.ShowTerminal(tab.id))
@@ -371,6 +392,7 @@ class DitherApp : Application() {
     }
 
     companion object {
+        private const val CARD_REFRESH_MILLIS = 60_000L
         private val loginWords = setOf("login", "signin", "sign-in", "auth")
         private val logoutWords = setOf("logout", "signout", "sign-out")
 

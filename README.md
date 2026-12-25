@@ -79,6 +79,7 @@ Inside Ubuntu, `dither` talks to the launcher over a Unix socket. Agents are tol
 dither status                         battery, network, storage, tasks
 dither notify "Done" "Built the site"  an Android notification
 dither card weather --title "12°" --body "Rain at 4" --button Radar --url https://…
+dither card news --title News --link "https://… A headline" --refresh ./news.sh
 dither open firefox                   any Android or Linux app
 dither url http://localhost:8000      a link on the phone (also xdg-open, $BROWSER)
 dither gui gimp photo.png             a Linux GUI app, in its own window
