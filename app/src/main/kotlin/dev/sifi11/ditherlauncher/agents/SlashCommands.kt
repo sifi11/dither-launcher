@@ -32,12 +32,83 @@ data class SlashCommand(
     fun named(word: String) = name.equals(word, ignoreCase = true) || aliases.any { it.equals(word, ignoreCase = true) }
 }
 
+/** Where a command is typed, which decides some of what it can do. */
+enum class SlashPlace { Home, IdleTask, WorkingTask }
+
+/** What a typed command comes to. [SlashCommands.plan] decides; [AgentSessions] carries it out. */
+sealed interface SlashAction {
+    /** Not a command the launcher handles: give it to the agent. */
+    data object ForAgent : SlashAction
+    /** Can't be done now, but may be later: what was typed should stay. */
+    data class Refuse(val why: String) : SlashAction
+    /** There's nothing to do but say so. */
+    data class Tell(val message: String) : SlashAction
+    data class SignIn(val agent: AgentSpec) : SlashAction
+    data class SignOut(val agent: AgentSpec) : SlashAction
+    /** Needs the agent's own screen. */
+    data class OnScreen(val agent: AgentSpec, val command: String) : SlashAction
+    // The rest only come of a command typed in a task.
+    data class Aside(val question: String) : SlashAction
+    data object StartOver : SlashAction
+    data class SetOption(val name: String, val value: String) : SlashAction
+}
+
 object SlashCommands {
+    private val loginWords = setOf("login", "signin", "sign-in", "auth")
+    private val logoutWords = setOf("logout", "signout", "sign-out")
     private val typed = Regex("""^/([A-Za-z][\w:.-]*)(?:\s+(.*))?$""", RegexOption.DOT_MATCHES_ALL)
 
     /** "/btw why?" as "btw" and "why?", or null for anything else, such as a path. */
     fun split(text: String): Pair<String, String>? =
         typed.matchEntire(text.trim())?.let { it.groupValues[1] to it.groupValues[2].trim() }
+
+    /**
+     * Decides what a prompt like "/btw why?" or "/login codex" does. A headless agent refuses the
+     * commands that need its screen, forgets a "/model" as soon as it exits, and can't sign in, so
+     * the catalogue says how each one runs instead. [agent] is the task's, or the current one at
+     * home. Anything the catalogue doesn't list goes to the agent, including prompts that merely
+     * start with a path such as "/etc/hosts".
+     */
+    fun plan(text: String, agent: AgentSpec?, place: SlashPlace, find: (String) -> AgentSpec?, installed: (AgentSpec) -> Boolean): SlashAction {
+        val (word, rest) = split(text) ?: return SlashAction.ForAgent
+        val signingIn = word.lowercase() in loginWords
+        if (signingIn || word.lowercase() in logoutWords) {
+            val who = rest.takeIf { it.isNotEmpty() && ' ' !in it }?.let(find) ?: agent
+            return when {
+                who == null -> SlashAction.Tell("Install an agent first")
+                !installed(who) -> SlashAction.Tell("${who.name} isn't installed")
+                signingIn -> SlashAction.SignIn(who)
+                else -> SlashAction.SignOut(who)
+            }
+        }
+        val spec = agent ?: return SlashAction.ForAgent
+        val command = spec.commands.firstOrNull { it.named(word) } ?: return SlashAction.ForAgent
+        val inTask = place != SlashPlace.Home
+        // Two copies of an agent writing to one conversation would lose some of it.
+        val onScreen = if (place != SlashPlace.WorkingTask) SlashAction.OnScreen(spec, text.trim())
+            else SlashAction.Refuse("${spec.name} is still working. This command opens its own screen, so wait for it or stop it.")
+        return when (command.run) {
+            SlashCommand.How.Agent -> SlashAction.ForAgent
+            SlashCommand.How.Side -> when {
+                !inTask -> SlashAction.Refuse("Open a task to ask about it on the side")
+                rest.isEmpty() -> SlashAction.Refuse("Type your question after /$word")
+                else -> SlashAction.Aside(rest)
+            }
+            SlashCommand.How.New -> when (place) {
+                SlashPlace.Home -> SlashAction.Refuse("Each prompt here already starts a new task")
+                SlashPlace.WorkingTask -> SlashAction.Refuse("${spec.name} is still working")
+                SlashPlace.IdleTask -> SlashAction.StartOver
+            }
+            SlashCommand.How.Option -> when {
+                inTask && rest.isNotEmpty() -> SlashAction.SetOption(command.name, rest)
+                // Agents that understand commands without a screen answer with the current value.
+                inTask && spec.listCommands != null -> SlashAction.ForAgent
+                else -> onScreen
+            }
+            SlashCommand.How.SignIn -> SlashAction.SignIn(spec)
+            SlashCommand.How.SignOut, SlashCommand.How.Terminal, SlashCommand.How.Hidden -> onScreen
+        }
+    }
 
     /** The catalogue decides how a command runs; the agent itself knows which others exist right now. */
     fun merge(catalog: List<SlashCommand>, found: List<SlashCommand>): List<SlashCommand> {

@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         when {
             intent.action == Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-                val agent = app.settings.defaultAgent.takeIf { app.agents.installed(it) } ?: app.agents.installedAgents.firstOrNull()?.id
+                val agent = app.sessions.current?.id
                 if (agent == null) {
                     navigator.tab(Route.Agents)
                     UiBus.send(UiEvent.Toast("Install an agent to hand things to"))
@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
             // Dither Keyboard and Dither Island send people here to install their updates: Android's questions need a screen to appear over.
             intent.getStringExtra(EXTRA_ROUTE) in setOf("keyboard-update", "island-update") -> {
                 navigator.push(Route.Settings)
-                val updater = if (intent.getStringExtra(EXTRA_ROUTE) == "island-update") app.islandUpdater else app.keyboardUpdater
+                val updater = if (intent.getStringExtra(EXTRA_ROUTE) == "island-update") app.updates.island else app.updates.keyboard
                 // Not again when Android recreates this screen with the same intent.
                 val update = updater.state.value
                 if (update is UpdateState.ReadyToInstall || update == UpdateState.NeedsPermission) updater.install()

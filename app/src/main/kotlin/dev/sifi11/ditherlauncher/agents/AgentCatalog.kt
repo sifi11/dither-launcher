@@ -124,6 +124,17 @@ object AgentCatalog {
         return if (end < 0) template + flags else template.take(end) + flags + template.drop(end)
     }
 
+    /** The command for the agent's own screen: fresh, with [prompt] typed in, or back in a conversation ([session], or the folder's latest). */
+    fun interactive(spec: AgentSpec, prompt: String? = null, resume: Boolean = false, session: String? = null): List<String> = when {
+        resume && prompt != null && spec.resumePrompt != null -> fill(inSession(spec, spec.resumePrompt, session), prompt)
+        resume && spec.resume != null -> inSession(spec, spec.resume, session)
+        prompt != null && spec.interactivePrompt != null -> fill(spec.interactivePrompt, prompt)
+        else -> spec.interactive
+    }
+
+    /** The agent's own sign-in, which needs a terminal. */
+    fun signIn(spec: AgentSpec): List<String> = spec.login.command ?: interactive(spec, "/login")
+
     /** Points a resume command at one session rather than the folder's latest. */
     fun inSession(spec: AgentSpec, template: List<String>, session: String?): List<String> =
         if (session == null || spec.sessionFlag == null) template

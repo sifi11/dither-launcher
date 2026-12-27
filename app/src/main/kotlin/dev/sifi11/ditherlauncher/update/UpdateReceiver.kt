@@ -9,9 +9,7 @@ import dev.sifi11.ditherlauncher.DitherApp
 /** Receives the PackageInstaller result of an update: asks the user to confirm when needed, reports failures. */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val app = DitherApp.instance
-        val repo = intent.getStringExtra(EXTRA_REPO)
-        val updater = listOf(app.keyboardUpdater, app.islandUpdater).firstOrNull { it.target.repo == repo } ?: app.updater
+        val updater = DitherApp.instance.updates.of(intent.getStringExtra(EXTRA_REPO))
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")

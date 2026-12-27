@@ -39,7 +39,7 @@ import java.util.Locale
 /** Under the clock: the current agent's 5-hour and weekly limits, or what was spent. Nothing until the agent has answered. */
 @Composable
 fun HomeUsage(app: DitherApp, onClick: () -> Unit) {
-    val spec = app.currentAgent ?: return
+    val spec = app.sessions.current ?: return
     LaunchedEffect(spec.id) { app.refreshUsage() }
     val report = app.usage.reports[spec.id] ?: return
     UsageSummary(report, Modifier.padding(top = 6.dp, end = 8.dp), onClick, name = spec.name)

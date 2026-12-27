@@ -65,6 +65,7 @@ import design.dither.theme.DitherType
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
+import dev.sifi11.ditherlauncher.agents.AgentSessions
 import dev.sifi11.ditherlauncher.agents.Aside
 import dev.sifi11.ditherlauncher.agents.Part
 import dev.sifi11.ditherlauncher.agents.SlashCommand
@@ -98,10 +99,10 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
         if (following && !dragged) list.scrollToItem(run.turns.size)
     }
     fun send(text: String) {
-        when (app.slashCommand(text, run)) {
-            DitherApp.Slash.Handled -> reply = ""
-            DitherApp.Slash.Refused -> {}
-            DitherApp.Slash.ForAgent -> if (run.running) {
+        when (app.sessions.slash(text, run)) {
+            AgentSessions.Slash.Handled -> reply = ""
+            AgentSessions.Slash.Refused -> {}
+            AgentSessions.Slash.ForAgent -> if (run.running) {
                 UiBus.send(UiEvent.Toast("${spec?.name ?: run.agentId} is still working"))
             } else {
                 app.runs.reply(run, text.trim())
@@ -117,7 +118,7 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
             if (run.running) {
                 CircleIconButton(Glyphs.Stop, "Stop", { app.runs.stop(run) })
             } else {
-                CircleIconButton(Glyphs.Terminal, "Continue in a terminal", { app.openAgent(run.agentId, cwd = run.dir, resume = !run.fresh, session = run.session) })
+                CircleIconButton(Glyphs.Terminal, "Continue in a terminal", { app.sessions.open(run) })
                 CircleIconButton(Icons.Rounded.Delete, "Delete task", {
                     app.runs.delete(run)
                     reply = ""
@@ -145,13 +146,13 @@ fun TaskScreen(app: DitherApp, navigator: Navigator, id: String) {
                 TurnView(turn, if (live) run.live else turn.shown(), live, spec?.name ?: run.agentId)
                 if (!live && i == run.turns.lastIndex && !run.running && spec != null && SlashCommands.needsTerminal(turn.prompt, turn.output)) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        PillButton("Open in a terminal", { app.openCommand(spec, turn.prompt, run) }, icon = Glyphs.Terminal, compact = true)
+                        PillButton("Open in a terminal", { app.sessions.openCommand(spec, turn.prompt, run) }, icon = Glyphs.Terminal, compact = true)
                     }
                 }
                 // A finished answer that merely talks about logins isn't a sign-in error; failures and short replies are.
                 if (!live && i == run.turns.lastIndex && spec != null && (turn.exit != 0 || turn.output.length < 400) && app.agents.needsSignIn(turn.output)) {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        PillButton("Sign in to ${spec.name}", { app.signIn(spec.id) }, icon = Glyphs.Key, compact = true)
+                        PillButton("Sign in to ${spec.name}", { app.sessions.signIn(spec.id) }, icon = Glyphs.Key, compact = true)
                     }
                 }
             }

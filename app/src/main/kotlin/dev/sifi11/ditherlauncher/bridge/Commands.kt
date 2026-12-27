@@ -234,8 +234,7 @@ class Commands(private val app: DitherApp) {
     }
 
     private fun term(args: List<String>, cwd: String): BridgeReply {
-        val tab = app.terminals.open(command = args.ifEmpty { null }, cwd = cwd)
-        UiBus.send(UiEvent.ShowTerminal(tab.id))
+        app.terminals.show(args.ifEmpty { null }, cwd)
         return ok("")
     }
 

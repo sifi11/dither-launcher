@@ -14,6 +14,8 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import dev.sifi11.ditherlauncher.Keepalive
+import dev.sifi11.ditherlauncher.UiBus
+import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 
@@ -64,6 +66,16 @@ class Terminals(private val context: Context, private val linux: Linux, private 
         Keepalive.hold("Terminal#term-${tab.id}", busy = false)
         return tab
     }
+
+    /** Opens a tab as [open] does, and brings it on screen from wherever the user is. */
+    fun show(
+        command: List<String>?, cwd: String = GuestUser.Dither.home, label: String? = null, agentId: String? = null, env: Map<String, String> = emptyMap(),
+    ) {
+        UiBus.send(UiEvent.ShowTerminal(open(command, cwd, label, agentId, env).id))
+    }
+
+    /** Runs a line of shell in a tab of its own, on screen. */
+    fun showScript(script: String, label: String) = show(listOf("/bin/bash", "-lc", script), label = label)
 
     fun close(tab: TermTab) {
         tab.session.finishIfRunning()
