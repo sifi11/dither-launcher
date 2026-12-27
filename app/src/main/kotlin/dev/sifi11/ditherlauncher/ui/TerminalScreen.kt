@@ -124,7 +124,7 @@ private fun TabBar(app: DitherApp, navigator: Navigator) {
         }
         val items = buildList {
             add(MenuItem("New shell", Glyphs.Terminal) { terminals.open() })
-            app.agents.installedAgents.forEach { spec -> add(MenuItem(spec.name, Glyphs.Agent) { app.openAgent(spec.id) }) }
+            app.agents.installedAgents.forEach { spec -> add(MenuItem(spec.name, Glyphs.Agent) { app.sessions.open(spec.id) }) }
             add(MenuItem("Linux display", Glyphs.Display) { navigator.push(Route.Display) })
         }
         PopupMenu(menu, { menu = false }, items) {

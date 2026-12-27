@@ -58,7 +58,6 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
-import dev.sifi11.ditherlauncher.bridge.KeyboardLink
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
 import kotlinx.coroutines.Dispatchers
@@ -185,9 +184,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
                 }
             }
             item { SectionHeader("Updates") }
-            item { UpdateRow(app.updater) }
-            if (KeyboardLink.installed(context) != null) item { UpdateRow(app.keyboardUpdater) }
-            if (KeyboardLink.island(context) != null) item { UpdateRow(app.islandUpdater) }
+            app.updates.installed.forEach { updater -> item { UpdateRow(updater) } }
             item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
             item {
                 ListRow(
@@ -195,8 +192,7 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
                     supporting = if (app.linux.ready) "Runs sudo apt update and full-upgrade in a terminal, as you" else "Available once Ubuntu is ready",
                     onClick = {
                         if (!app.linux.ready) return@ListRow
-                        val tab = app.terminals.open(listOf("/bin/bash", "-lc", "sudo apt-get update && sudo apt-get full-upgrade; echo; read -rp 'Press Enter to close' _"), label = "Update Linux")
-                        UiBus.send(UiEvent.ShowTerminal(tab.id))
+                        app.terminals.showScript("sudo apt-get update && sudo apt-get full-upgrade; echo; read -rp 'Press Enter to close' _", "Update Linux")
                     },
                 )
             }

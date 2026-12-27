@@ -125,7 +125,7 @@ private fun AgentRow(app: DitherApp, spec: AgentSpec, onOpen: () -> Unit) {
             Box(Modifier.padding(end = 12.dp), contentAlignment = Alignment.Center) {
                 when (status) {
                     is AgentStatus.Working -> LoadingIndicator(size = 28.dp)
-                    is AgentStatus.Installed -> PillButton("Open", { app.openAgent(spec.id) }, compact = true, style = PillStyle.Secondary)
+                    is AgentStatus.Installed -> PillButton("Open", { app.sessions.open(spec.id) }, compact = true, style = PillStyle.Secondary)
                     else -> if (pending) {
                         PillButton("Queued", { app.settings.pendingAgents = app.settings.list(app.settings.pendingAgents).minus(spec.id).joinToString("\n") }, compact = true, style = PillStyle.Ghost)
                     } else {
@@ -171,8 +171,8 @@ private fun AgentSheet(app: DitherApp, spec: AgentSpec, onDismiss: () -> Unit) {
             ) {
                 when (status) {
                     is AgentStatus.Installed -> {
-                        PillButton("Open", { close { app.openAgent(spec.id) } }, icon = Glyphs.Terminal)
-                        PillButton("Sign in", { close { app.signIn(spec.id) } }, style = PillStyle.Secondary, icon = Glyphs.Key)
+                        PillButton("Open", { close { app.sessions.open(spec.id) } }, icon = Glyphs.Terminal)
+                        PillButton("Sign in", { close { app.sessions.signIn(spec.id) } }, style = PillStyle.Secondary, icon = Glyphs.Key)
                         if (app.settings.defaultAgent != spec.id) PillButton("Make default", { app.settings.defaultAgent = spec.id }, style = PillStyle.Secondary)
                     }
                     is AgentStatus.Working -> PillButton("Cancel", { app.agents.cancel(spec.id) }, style = PillStyle.Secondary)

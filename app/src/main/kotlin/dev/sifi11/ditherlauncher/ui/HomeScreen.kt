@@ -87,6 +87,7 @@ import design.dither.theme.Dither
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
+import dev.sifi11.ditherlauncher.agents.AgentSessions
 import dev.sifi11.ditherlauncher.agents.Run
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.home.Card
@@ -118,20 +119,20 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
         val t = text.trim()
         if (t.isEmpty()) return
         if (t.startsWith("$")) {
-            val tab = app.terminals.open(listOf("/bin/bash", "-lc", t.removePrefix("$").trim()), label = t.removePrefix("$").trim().take(24))
-            UiBus.send(UiEvent.ShowTerminal(tab.id))
+            val script = t.removePrefix("$").trim()
+            app.terminals.showScript(script, script.take(24))
             prompt = ""
             return
         }
-        when (app.slashCommand(t)) {
-            DitherApp.Slash.Handled -> {
+        when (app.sessions.slash(t)) {
+            AgentSessions.Slash.Handled -> {
                 prompt = ""
                 return
             }
-            DitherApp.Slash.Refused -> return
-            DitherApp.Slash.ForAgent -> {}
+            AgentSessions.Slash.Refused -> return
+            AgentSessions.Slash.ForAgent -> {}
         }
-        val agent = app.currentAgent?.id
+        val agent = app.sessions.current?.id
         if (agent == null) {
             UiBus.send(UiEvent.Toast(if (app.linux.ready) "Install an agent first" else "Ubuntu is still setting up"))
             navigator.tab(Route.Agents)
@@ -200,7 +201,7 @@ fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
                 .padding(bottom = if (imeVisible) 8.dp else NavSpace),
         ) {
             if (prompt.isBlank() || !typing) Dock(app)
-            if (prompt.startsWith("/")) SlashMenu(app, app.currentAgent, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
+            if (prompt.startsWith("/")) SlashMenu(app, app.sessions.current, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
             else Matches(app, prompt) { prompt = "" }
             Composer(app, prompt, { prompt = it }, onPick = { picker = true }, onSend = { send(prompt) })
         }
@@ -434,7 +435,7 @@ private fun Matches(app: DitherApp, prompt: String, clear: () -> Unit) {
 @Composable
 private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit, onPick: () -> Unit, onSend: () -> Unit) {
     val colors = Dither.colors
-    val spec = app.currentAgent
+    val spec = app.sessions.current
     val shape = RoundedCornerShape(28.dp)
     Row(
         Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth()
@@ -485,7 +486,7 @@ private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, on
                 trailing = {
                     CircleIconButton(Glyphs.Terminal, "Open ${spec.name} in a terminal", {
                         close {
-                            app.openAgent(spec.id, prompt.ifBlank { null })
+                            app.sessions.open(spec.id, prompt.ifBlank { null })
                             // Agents that can't be started with a prompt didn't get it, so it stays.
                             if (spec.interactivePrompt != null) onSent()
                         }

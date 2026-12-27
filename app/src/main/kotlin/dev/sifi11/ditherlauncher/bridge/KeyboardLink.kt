@@ -47,7 +47,7 @@ class KeyboardLink : ContentProvider() {
         context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(themeChanged)
         // Runs once the app has started; until then it has no updater.
         main.post { DitherApp.instance.run {
-            for (updater in listOf(keyboardUpdater, islandUpdater)) scope.launch { updater.state.collect { announce() } }
+            for (updater in updates.companions) scope.launch { updater.state.collect { announce() } }
         } }
         return true
     }
@@ -59,8 +59,8 @@ class KeyboardLink : ContentProvider() {
             "state" -> onMain { state() }
             "theme" -> if ((caller in KEYBOARDS || caller == ISLAND) && extras != null) onMain { theme(extras) } else null
             "update" -> when (caller) {
-                in KEYBOARDS -> onMain { update(DitherApp.instance.keyboardUpdater, arg) }
-                ISLAND -> onMain { update(DitherApp.instance.islandUpdater, arg) }
+                in KEYBOARDS -> onMain { update(DitherApp.instance.updates.keyboard, arg) }
+                ISLAND -> onMain { update(DitherApp.instance.updates.island, arg) }
                 else -> null
             }
             "ask" -> if (chosen(caller) && !arg.isNullOrBlank()) onMain { ask(arg) } else null
@@ -108,7 +108,7 @@ class KeyboardLink : ContentProvider() {
 
     private fun ask(text: String): Bundle? {
         val app = DitherApp.instance
-        val agent = app.currentAgent ?: return null
+        val agent = app.sessions.current ?: return null
         val run = app.runs.start(agent.id, text)
         app.scope.launch {
             app.runs.await(run)

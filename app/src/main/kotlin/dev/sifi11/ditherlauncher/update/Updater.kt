@@ -13,6 +13,8 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import dev.sifi11.ditherlauncher.Notifier
+import kotlin.reflect.KMutableProperty0
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -60,10 +62,10 @@ class UpdateTarget(
     val repo: String,
     /** The installed package, or null when it isn't installed. */
     val packageName: () -> String?,
-    val lastCheck: () -> Long,
-    val checked: (Long) -> Unit,
-    /** A newer version was found. */
-    val found: (version: String) -> Unit,
+    /** When it was last checked, in epoch milliseconds. */
+    val lastCheck: KMutableProperty0<Long>,
+    /** The newest version the user has been told of. */
+    val notified: KMutableProperty0<String>,
 )
 
 /** Checks GitHub Releases for a newer APK of [target], downloads it, verifies its signature and installs it with PackageInstaller. */
@@ -88,19 +90,22 @@ class Updater(private val context: Context, val target: UpdateTarget, private va
     fun check(force: Boolean) {
         if (_state.value is UpdateState.Checking || _state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
         val current = installed ?: return
-        if (!force && System.currentTimeMillis() - target.lastCheck() < CHECK_INTERVAL) return
+        if (!force && System.currentTimeMillis() - target.lastCheck.get() < CHECK_INTERVAL) return
         val before = _state.value
         _state.value = UpdateState.Checking
         scope.launch {
             try {
                 val found = withContext(Dispatchers.IO) { fetch(current) }
-                target.checked(System.currentTimeMillis())
+                target.lastCheck.set(System.currentTimeMillis())
                 if (found == null) {
                     _state.value = UpdateState.UpToDate
                 } else {
                     available = found
                     _state.value = found
-                    target.found(found.version)
+                    if (target.notified.get() != found.version) {
+                        target.notified.set(found.version)
+                        Notifier.updateAvailable(context, target.name, found.version)
+                    }
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
