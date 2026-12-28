@@ -387,7 +387,7 @@ fun AppsScreen(app: DitherApp, drawer: DrawerState) {
     }
     resizing?.let { id -> ResizeSheet(app, id, columns, rows, cellWidth, cellHeight) { resizing = null } }
     open?.let { at -> GroupSheet(app, at) { open = null } }
-    if (layout) PageLayoutSheet(app, columns, rows) { layout = false }
+    if (layout) PageLayoutSheet(app) { layout = false }
 }
 
 private val WidgetShape = RoundedCornerShape(18.dp)
@@ -698,27 +698,35 @@ private fun PickAppsSheet(
 }
 
 @Composable
-private fun PageLayoutSheet(app: DitherApp, columns: Int, rows: Int, onDismiss: () -> Unit) {
-    fun resize(toColumns: Int, toRows: Int) {
-        app.page.resizeGrid(toColumns, toRows)
-    }
+private fun PageLayoutSheet(app: DitherApp, onDismiss: () -> Unit) {
     DitherSheet(onDismiss) { close ->
         Text("Page layout", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
         Text(
             "Hold an app or widget to drag it. Drop an app on the middle of another to group them, or hold it at the side of the screen to change page. Hold an empty spot to add apps and widgets there.",
             Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textSecondary,
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Page.COLUMNS.forEach { n -> DitherChip("$n columns", n == columns, { resize(n, rows) }) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Page.ROWS.forEach { n -> DitherChip("$n rows", n == rows, { resize(columns, n) }) }
-        }
-        ListRow("App names", onClick = { app.settings.pageLabels = !app.settings.pageLabels }, trailing = { DitherSwitch(app.settings.pageLabels, null, Modifier.padding(end = 12.dp)) })
+        Spacer(Modifier.height(12.dp))
+        PageGridSettings(app)
         WallpaperSettings(app)
         if (app.page.cells.any { it.isNotEmpty() }) {
             PillButton("Clear the page", { close { app.page.clearAll() } }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), compact = true, style = PillStyle.Danger)
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** How many apps fit on the Apps page, and whether they show their names. Also in Settings. */
+@Composable
+fun PageGridSettings(app: DitherApp) {
+    val columns = app.page.columns
+    val rows = app.page.rows
+    Column {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Page.COLUMNS.forEach { n -> DitherChip("$n columns", n == columns, { app.page.resizeGrid(n, rows) }) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Page.ROWS.forEach { n -> DitherChip("$n rows", n == rows, { app.page.resizeGrid(columns, n) }) }
+        }
+        ListRow("App names", onClick = { app.settings.pageLabels = !app.settings.pageLabels }, trailing = { DitherSwitch(app.settings.pageLabels, null, Modifier.padding(end = 12.dp)) })
     }
 }

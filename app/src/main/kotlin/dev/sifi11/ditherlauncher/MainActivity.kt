@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import dev.sifi11.ditherlauncher.ui.Navigator
 import dev.sifi11.ditherlauncher.ui.Root
 import dev.sifi11.ditherlauncher.ui.Route
+import dev.sifi11.ditherlauncher.ui.Section
+import dev.sifi11.ditherlauncher.ui.StartPage
 import dev.sifi11.ditherlauncher.update.UpdateState
 
 class MainActivity : ComponentActivity() {
@@ -74,17 +76,18 @@ class MainActivity : ComponentActivity() {
             }
             // Dither Keyboard and Dither Island send people here to install their updates: Android's questions need a screen to appear over.
             intent.getStringExtra(EXTRA_ROUTE) in setOf("keyboard-update", "island-update") -> {
-                navigator.push(Route.Settings)
+                navigator.settings(Section.About)
                 val updater = if (intent.getStringExtra(EXTRA_ROUTE) == "island-update") app.updates.island else app.updates.keyboard
                 // Not again when Android recreates this screen with the same intent.
                 val update = updater.state.value
                 if (update is UpdateState.ReadyToInstall || update == UpdateState.NeedsPermission) updater.install()
             }
+            intent.getStringExtra(EXTRA_ROUTE) == "updates" -> navigator.settings(Section.About)
             intent.getStringExtra(EXTRA_ROUTE) == "settings" -> navigator.push(Route.Settings)
             intent.getStringExtra(EXTRA_ROUTE)?.startsWith("run:") == true ->
                 navigator.push(Route.Task(intent.getStringExtra(EXTRA_ROUTE)!!.removePrefix("run:")))
-            // Pressing Home while already home goes back to the top of the home screen.
-            !fresh && intent.hasCategory(Intent.CATEGORY_HOME) -> navigator.tab(Route.Home)
+            // Pressing Home while already home goes back to the start page.
+            !fresh && intent.hasCategory(Intent.CATEGORY_HOME) -> navigator.tab(StartPage)
         }
     }
 

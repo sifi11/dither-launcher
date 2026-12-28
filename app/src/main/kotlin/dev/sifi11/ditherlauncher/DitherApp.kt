@@ -57,6 +57,7 @@ class DitherApp : Application() {
     /** The Apps page. */
     lateinit var page: Page private set
     lateinit var widgets: Widgets private set
+    lateinit var saver: PowerSaver private set
     lateinit var cards: Cards private set
     lateinit var store: dev.sifi11.ditherlauncher.apps.LinuxStore private set
     lateinit var terminals: Terminals private set
@@ -77,8 +78,9 @@ class DitherApp : Application() {
         LinuxService.channel(this)
         Notifier.channels(this)
         settings = Settings(this)
+        saver = PowerSaver(this)
         drafts = Drafts(this)
-        linux = Linux(this, scope) { settings.batterySaver }
+        linux = Linux(this, scope) { saver.on }
         agents = Agents(this, linux, scope)
         usage = Usage(this, linux, agents, scope)
         val turns = AgentTurns(linux.guest) { show ->
@@ -86,7 +88,7 @@ class DitherApp : Application() {
             visible.first { it }
             show()
             // Many times a second, but never faster than a screen can show: each showing lays the whole answer out again.
-            delay(if (settings.batterySaver) 250 else 60)
+            delay(if (saver.on) 250 else 60)
         }
         runs = Runs(this, linux, agents, turns, settings, usage, scope)
         apps = Apps(this, linux, scope)
@@ -94,17 +96,21 @@ class DitherApp : Application() {
         widgets = Widgets(this, page)
         cards = Cards(this)
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
-        terminals = Terminals(this, linux) { settings.batterySaver }
+        terminals = Terminals(this, linux) { saver.on }
         sessions = AgentSessions(this, linux, agents, runs, terminals, settings)
-        display = Display(this, linux, scope) { settings.batterySaver }
+        display = Display(this, linux, scope) { saver.on }
         appWindows = AppWindows(this, display, apps, settings, scope)
         freezer = Freezer(
-            this, scope, { settings.pauseWhenScreenOff }, { settings.batterySaver }, visible,
+            this, scope, { settings.pauseWhenScreenOff }, { saver.on }, visible,
             terminals = { terminals.pids() },
             display = { display.pids() },
             agents = { agents.catalog.map { it.bin } },
         )
         freezer.start()
+        saver.start {
+            freezer.saverChanged()
+            scope.launch(Dispatchers.IO) { runCatching { linux.configureSaver() } }
+        }
         updates = Updates(this, settings, scope) { foreground }
         updates.check()
 
@@ -198,7 +204,7 @@ class DitherApp : Application() {
 
     /** Brings the home screen's usage line up to date, now and then. */
     fun refreshUsage() {
-        if (settings.showUsage) sessions.current?.let { usage.refresh(it, maxAge = if (settings.batterySaver) 60 * 60_000L else 15 * 60_000L) }
+        if (settings.showUsage) sessions.current?.let { usage.refresh(it, maxAge = 60 * 60_000L) }
     }
 
     fun openLink(url: String) {

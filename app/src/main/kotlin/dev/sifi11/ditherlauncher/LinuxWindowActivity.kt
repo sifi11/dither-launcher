@@ -78,7 +78,7 @@ class LinuxWindowActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this) { moveTaskToBack(true) }
         setContent {
             val s = app.settings
-            DitherTheme(palette = s.paletteValue, mode = s.modeValue, ditherIntensity = s.dither) { BatterySaver(s.batterySaver) { Content() } }
+            DitherTheme(palette = s.paletteValue, mode = s.modeValue, ditherIntensity = s.dither) { BatterySaver(app.saver.on) { Content() } }
         }
     }
 

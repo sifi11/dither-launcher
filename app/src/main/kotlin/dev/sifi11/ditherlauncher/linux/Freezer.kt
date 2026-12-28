@@ -23,20 +23,20 @@ import kotlinx.coroutines.launch
 
 /**
  * Pauses the Linux programs nobody is waiting on while the screen is off, and lets them carry on
- * when it comes back on. Android does this itself to an app in the background (the cached app
- * freezer), but the foreground service that keeps an open terminal or the Linux display from being
+ * when it comes back on, if Settings asks for it or Android's Battery Saver is on. Android does this
+ * itself to an app in the background (the cached app freezer), but the foreground service that keeps an open terminal or the Linux display from being
  * killed also keeps them running: a Linux browser animating a page, `htop`, a dev server's file
  * watcher or a stuck program would burn the battery whenever the phone is awake for anything else,
  * such as music playing, a download or a push message.
  *
  * Only open terminals and the Linux display with its apps are paused, and only once the screen
- * has been off for [GRACE_MILLIS], or [SAVER_GRACE_MILLIS] with the battery saver on. An agent task runs in a proot of its own, so it keeps working
- * while everything else is paused: the phone then spends its battery on the agent alone, not on a
- * browser left open or the display server behind it. A terminal with an agent running in it is left
+ * has been off for [GRACE_MILLIS], or [SAVER_GRACE_MILLIS] with Battery Saver on. An agent task runs
+ * in a proot of its own, so it keeps working while everything else is paused: the phone
+ * then spends its battery on the agent alone, not on a browser left open or the display server behind it. A terminal with an agent running in it is left
  * running too. An install or setup keeps all of Linux running, and starting one wakes everything up
  * again; so does a `dither` command that opens something on the display or in a terminal ([wake]).
  *
- * With the battery saver, waking the phone to its lock screen resumes nothing until it's unlocked, and
+ * With Battery Saver on, waking the phone to its lock screen resumes nothing until it's unlocked, and
  * the display with its apps is also paused when the launcher has been out of sight for [GRACE_MILLIS]
  * with the screen on. Terminals aren't: one may be serving a page open in the phone's browser. The display
  * runs on while any agent works, in a task or a terminal, as it may be using it.
@@ -64,16 +64,16 @@ class Freezer(
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "linux-freezer").apply { isDaemon = true } }
     /** Paused proots and the programs paused with each. Only touched on [worker]. */
     private val frozen = HashMap<Int, List<Int>>()
-    /** The screen is on and, with the battery saver, unlocked. */
+    /** The screen is on and, with Battery Saver on, unlocked. */
     private var awake = true
     private var pending: Job? = null
+    private val power = context.getSystemService(PowerManager::class.java)
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
     /** Whoever called [wake] has until then, whatever else changes meanwhile. */
     private var wokenUntil = 0L
 
     fun start() {
-        val power = context.getSystemService(PowerManager::class.java)
         awake = power.isInteractive
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
         ContextCompat.registerReceiver(
             context,
             object : BroadcastReceiver() {
@@ -103,6 +103,12 @@ class Freezer(
                 update()
             }
         }
+    }
+
+    /** Battery Saver went on or off, which decides whether the lock screen counts as awake. Call on the main thread. */
+    fun saverChanged() {
+        awake = power.isInteractive && (visible.value || !saver() || !keyguard.isKeyguardLocked)
+        update()
     }
 
     private fun wanted(): Pause =
@@ -217,10 +223,13 @@ class Freezer(
         const val GRACE_MILLIS = 60_000L
         const val SAVER_GRACE_MILLIS = 15_000L
 
-        /** What should be paused, once the grace is over. [working] is an install or setup, [busy] that or an agent task. */
+        /**
+         * What should be paused, once the grace is over. [working] is an install or setup, [busy] that or an agent task.
+         * [saver] pauses whether or not it's [enabled].
+         */
         fun wanted(awake: Boolean, visible: Boolean, working: Boolean, busy: Boolean, enabled: Boolean, saver: Boolean): Pause = when {
-            !enabled || working -> Pause.Nothing
-            !awake -> Pause.Everything
+            working -> Pause.Nothing
+            !awake -> if (enabled || saver) Pause.Everything else Pause.Nothing
             saver && !visible && !busy -> Pause.Display
             else -> Pause.Nothing
         }

@@ -100,7 +100,7 @@ fun SetupScreen(app: DitherApp) {
                 Spacer(Modifier.height(16.dp))
                 if (log.isNotBlank()) LogBox(dev.sifi11.ditherlauncher.linux.plainText(log))
                 Spacer(Modifier.height(20.dp))
-                PillButton(if (s == LinuxState.Ready) "Go to the home screen" else "Use the launcher meanwhile", { app.settings.onboarded = true }, style = if (s == LinuxState.Ready) PillStyle.Primary else PillStyle.Secondary)
+                PillButton(if (s == LinuxState.Ready) "Open the launcher" else "Use the launcher meanwhile", { app.settings.onboarded = true }, style = if (s == LinuxState.Ready) PillStyle.Primary else PillStyle.Secondary)
             }
             is LinuxState.Failed -> {
                 Text("${s.step} didn't finish", style = Dither.type.title, color = colors.text)

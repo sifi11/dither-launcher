@@ -157,9 +157,10 @@ class Linux(private val context: Context, private val scope: CoroutineScope, pri
     }
 
     /**
-     * The battery saver inside Ubuntu: GTK apps, and pages in browsers, are asked not to animate, and
+     * Android's Battery Saver inside Ubuntu: GTK apps, and pages in browsers, are asked not to animate, and
      * Firefox draws 30 times a second, as often as the display then shows it. profile.sh, gui.sh and chromium.sh look for the folder.
      */
+    @Synchronized
     fun configureSaver() {
         if (!paths.root.isDirectory) return
         val dir = paths.host(SAVER)

@@ -2,6 +2,8 @@ package dev.sifi11.ditherlauncher
 
 import dev.sifi11.ditherlauncher.ui.Navigator
 import dev.sifi11.ditherlauncher.ui.Route
+import dev.sifi11.ditherlauncher.ui.Section
+import dev.sifi11.ditherlauncher.ui.tabs
 import dev.sifi11.ditherlauncher.ui.pageAfter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,5 +49,28 @@ class TabsTest {
         navigator.push(Route.Settings)
         navigator.tab(Route.Home)
         assertTrue(navigator.jumped)
+    }
+
+    @Test fun opensOnAppsBetweenHomeAndTheRest() {
+        assertEquals(Route.Apps, Navigator().current)
+        assertEquals(listOf(Route.Home, Route.Apps, Route.Agents, Route.Terminal), tabs)
+    }
+
+    @Test fun backFromAnyTabLeadsToApps() {
+        for (tab in tabs - Route.Apps) {
+            val navigator = Navigator()
+            navigator.tab(tab)
+            assertTrue(navigator.back())
+            assertEquals(Route.Apps, navigator.current)
+            assertFalse(navigator.back())
+        }
+    }
+
+    @Test fun aSectionOfSettingsHasTheListBehindIt() {
+        val navigator = Navigator()
+        navigator.push(Route.Settings)
+        navigator.push(Route.SettingsSection(Section.Linux))
+        navigator.settings(Section.About)
+        assertEquals(listOf(Route.Apps, Route.Settings, Route.SettingsSection(Section.About)), navigator.stack.toList())
     }
 }

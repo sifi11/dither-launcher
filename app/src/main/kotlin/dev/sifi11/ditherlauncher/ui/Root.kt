@@ -51,13 +51,17 @@ sealed interface Route {
     data object Terminal : Route
     data object Display : Route
     data object Settings : Route
+    data class SettingsSection(val section: Section) : Route
     data object Tasks : Route
     data class Task(val id: String) : Route
 }
 
+/** Where the launcher opens, and where Home on the phone and Back lead: the Apps page, between Home and the rest. */
+val StartPage: Route = Route.Apps
+
 /** Where the launcher is. The first entry is always a tab; screens stack above it. */
 class Navigator {
-    val stack = mutableStateListOf<Route>(Route.Home)
+    val stack = mutableStateListOf(StartPage)
     val current get() = stack.last()
     val tab get() = stack.first()
 
@@ -87,13 +91,20 @@ class Navigator {
         stack.add(route)
     }
 
+    /** Opens one section of Settings, with the list of them behind it. */
+    fun settings(section: Section) {
+        stack.removeAll { it == Route.Settings || it is Route.SettingsSection }
+        stack.add(Route.Settings)
+        stack.add(Route.SettingsSection(section))
+    }
+
     fun back(): Boolean {
         if (stack.size > 1) {
             stack.removeAt(stack.lastIndex)
             return true
         }
-        if (current != Route.Home) {
-            tab(Route.Home)
+        if (current != StartPage) {
+            tab(StartPage)
             return true
         }
         return false
@@ -103,7 +114,7 @@ class Navigator {
 @Composable
 fun Root(app: DitherApp, navigator: Navigator) {
     val settings = app.settings
-    DitherTheme(palette = settings.paletteValue, mode = settings.modeValue, ditherIntensity = settings.dither) { BatterySaver(settings.batterySaver) {
+    DitherTheme(palette = settings.paletteValue, mode = settings.modeValue, ditherIntensity = settings.dither) { BatterySaver(app.saver.on) {
         val toasts = remember { ToastState() }
         // The Linux desktop behind windows takes the launcher's background.
         app.display.desktopColor = "#%06X".format(Dither.colors.bg.toArgb() and 0xFFFFFF)
@@ -190,6 +201,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
                         Route.Home, Route.Apps, Route.Agents, Route.Terminal -> Tabs(app, navigator, drawer, pager)
                         Route.Display -> DisplayScreen(app, navigator)
                         Route.Settings -> SettingsScreen(app, navigator)
+                        is Route.SettingsSection -> SettingsSectionScreen(app, navigator, shown.section)
                         Route.Tasks -> TasksScreen(app, navigator)
                         is Route.Task -> TaskScreen(app, navigator, shown.id)
                     }
