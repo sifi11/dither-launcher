@@ -29,10 +29,10 @@ class DebugCommands : BroadcastReceiver() {
                 val pending = goAsync()
                 pending.finish() // Long commands outlive the broadcast; the app scope keeps them.
                 app.scope.launch {
-                    Keepalive.hold("debug#$name")
+                    val hold = Keepalive.hold("debug")
                     val result = app.linux.guest.shell(cmd, user) { log.appendText(it) }
                     log.appendText("\n::exit ${result.code}\n")
-                    Keepalive.release("debug#$name")
+                    hold.release()
                     Log.i(TAG, "[$name] exit ${result.code}: ${result.output.takeLast(3000)}")
                 }
             }

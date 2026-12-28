@@ -189,7 +189,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
         if (status[id] is PackageStatus.Working) return
         status[id] = PackageStatus.Working("Waiting for the last install to finish")
         scope.launch(Dispatchers.IO) {
-            Keepalive.hold("Installing $name#pkg-$id")
+            val hold = Keepalive.hold("Installing $name")
             val log = StringBuilder()
             try {
                 queue.withLock {
@@ -211,7 +211,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
                     }))
                 }
             } finally {
-                Keepalive.release("Installing $name#pkg-$id")
+                hold.release()
                 if (status[id] is PackageStatus.Working) status[id] = PackageStatus.Absent
                 withContext(Dispatchers.Main) {
                     refresh()

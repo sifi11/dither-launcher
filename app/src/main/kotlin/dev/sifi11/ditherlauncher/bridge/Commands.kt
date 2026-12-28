@@ -15,6 +15,8 @@ import androidx.core.content.FileProvider
 import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.data.Look
+import dev.sifi11.ditherlauncher.data.setLook
 import dev.sifi11.ditherlauncher.display.DisplayState
 import dev.sifi11.ditherlauncher.Notifier
 import dev.sifi11.ditherlauncher.UiBus
@@ -216,14 +218,17 @@ class Commands(private val app: DitherApp) {
     private fun theme(args: List<String>): BridgeReply {
         val (flags, words) = options(args)
         val s = app.settings
-        val palette = flags["palette"] ?: words.firstOrNull { w -> DitherPalette.entries.any { it.name.equals(w, true) } }
-        val mode = flags["mode"] ?: words.firstOrNull { w -> ThemeMode.entries.any { it.name.equals(w, true) } }
+        val palette = flags["palette"] ?: words.firstOrNull { Look.palette(it) != null }
+        val mode = flags["mode"] ?: words.firstOrNull { Look.mode(it) != null }
         if (palette == null && mode == null && "dither" !in flags) {
             return ok("palette\t${s.palette.lowercase()}\nmode\t${s.mode.lowercase()}\ndither\t${s.dither}")
         }
-        palette?.let { p -> s.palette = DitherPalette.entries.firstOrNull { it.name.equals(p, true) }?.name ?: throw IllegalArgumentException("Palettes: ${DitherPalette.entries.joinToString { it.name.lowercase() }}") }
-        mode?.let { m -> s.mode = ThemeMode.entries.firstOrNull { it.name.equals(m, true) }?.name ?: throw IllegalArgumentException("Modes: ${ThemeMode.entries.joinToString { it.name.lowercase() }}") }
-        flags["dither"]?.let { s.dither = it.toFloatOrNull()?.coerceIn(0f, 1f) ?: throw IllegalArgumentException("--dither takes a number from 0 to 1") }
+        // All read before any is set, so a mistake in one changes nothing.
+        s.setLook(
+            palette?.let { Look.palette(it) ?: throw IllegalArgumentException("Palettes: ${DitherPalette.entries.joinToString { p -> p.name.lowercase() }}") },
+            mode?.let { Look.mode(it) ?: throw IllegalArgumentException("Modes: ${ThemeMode.entries.joinToString { m -> m.name.lowercase() }}") },
+            flags["dither"]?.let { it.toFloatOrNull()?.let(Look::dither) ?: throw IllegalArgumentException("--dither takes a number from 0 to 1") },
+        )
         return ok("")
     }
 

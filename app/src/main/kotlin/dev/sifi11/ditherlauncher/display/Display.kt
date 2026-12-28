@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.util.Log
+import dev.sifi11.ditherlauncher.Holds
 import dev.sifi11.ditherlauncher.Keepalive
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
@@ -64,6 +65,7 @@ class Display(private val context: Context, private val linux: Linux, private va
     @Volatile var sink: RfbListener? = null
     private val viewers = HashSet<Any>()
     private var server: Process? = null
+    @Volatile private var hold: Holds.Hold? = null
     private var socket: LocalSocket? = null
     private val socketFile get() = File(linux.paths.run, "vnc.sock")
     private val pending = ArrayList<Launch>()
@@ -138,7 +140,7 @@ class Display(private val context: Context, private val linux: Linux, private va
             return
         }
         _state.value = DisplayState.Starting
-        Keepalive.hold("Linux display#display", busy = false)
+        hold = Keepalive.hold("Linux display", busy = false)
         scope.launch(Dispatchers.IO) {
             try {
                 val process = linux.guest.start(
@@ -260,7 +262,8 @@ class Display(private val context: Context, private val linux: Linux, private va
         socket = null
         server?.let(linux.guest::stop)
         server = null
-        Keepalive.release("Linux display#display")
+        hold?.release()
+        hold = null
         _state.value = if (error == null) DisplayState.Stopped else DisplayState.Failed(error)
     }
 
