@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.graphics.createBitmap
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
-import dev.sifi11.ditherlauncher.data.Settings
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +38,7 @@ class WidgetChoice(val info: AppWidgetProviderInfo, val label: String, val app: 
  * cells. This asks for the id, sees a new widget through permission and its own setup screen, and
  * hands the id back once nothing is left that could cancel it.
  */
-class Widgets(private val context: Context, private val settings: Settings) {
+class Widgets(private val context: Context, private val page: Page) {
     private class Pending(val id: Int, val info: AppWidgetProviderInfo, val place: (Int) -> Unit)
 
     private val manager = AppWidgetManager.getInstance(context)
@@ -55,16 +54,12 @@ class Widgets(private val context: Context, private val settings: Settings) {
             version++
         }
 
-        override fun onAppWidgetRemoved(appWidgetId: Int) {
-            val cells = AppPage.parse(settings.page)
-            val at = cells.indexOfFirst { AppWidget.idOf(it) == appWidgetId }
-            if (at >= 0) settings.page = AppPage.format(AppPage.clear(cells, at))
-        }
+        override fun onAppWidgetRemoved(appWidgetId: Int) = page.removeWidget(appWidgetId)
     }
 
     init {
         // Ids left from a setup that was cut short.
-        val kept = AppPage.widgets(AppPage.parse(settings.page))
+        val kept = page.widgets
         runCatching { host.appWidgetIds.filter { it !in kept }.forEach(host::deleteAppWidgetId) }
     }
 
