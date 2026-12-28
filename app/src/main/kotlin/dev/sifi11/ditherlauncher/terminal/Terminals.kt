@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
+import dev.sifi11.ditherlauncher.Holds
 import dev.sifi11.ditherlauncher.Keepalive
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
@@ -25,6 +26,8 @@ class TermTab(val id: Int, val label: String, val agentId: String?) {
     var title by mutableStateOf(label)
     var finished by mutableStateOf(false)
     var view: TerminalView? = null
+    /** Keeps Ubuntu running until the session ends or the tab is closed, whichever is first. */
+    internal var hold: Holds.Hold? = null
 }
 
 class Terminals(private val context: Context, private val linux: Linux, private val saver: () -> Boolean) {
@@ -63,7 +66,7 @@ class Terminals(private val context: Context, private val linux: Linux, private 
         )
         tabs += tab
         current = tab
-        Keepalive.hold("Terminal#term-${tab.id}", busy = false)
+        tab.hold = Keepalive.hold("Terminal", busy = false)
         return tab
     }
 
@@ -81,7 +84,7 @@ class Terminals(private val context: Context, private val linux: Linux, private 
         tab.session.finishIfRunning()
         tabs.remove(tab)
         if (current == tab) current = tabs.lastOrNull()
-        Keepalive.release("Terminal#term-${tab.id}")
+        tab.hold?.release()
     }
 
     fun get(id: Int) = tabs.firstOrNull { it.id == id }
@@ -117,7 +120,7 @@ class Terminals(private val context: Context, private val linux: Linux, private 
 
         override fun onSessionFinished(finishedSession: TerminalSession) {
             tab.finished = true
-            Keepalive.release("Terminal#term-${tab.id}")
+            tab.hold?.release()
             tab.view?.onScreenUpdated()
         }
 

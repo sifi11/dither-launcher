@@ -162,15 +162,14 @@ class Runs(
         val aside = Aside(question)
         run.asides.add(aside)
         val ask = Ask(Ask.Kind.Aside, question, run.id, run.dir, run.session, options = run.options.toMap())
-        val reason = "${spec.name} is answering#aside-${System.identityHashCode(aside)}"
-        Keepalive.hold(reason, task = true)
+        val hold = Keepalive.hold("${spec.name} is answering", task = true)
         aside.job = scope.launch {
             val result = turns.take(spec, ask) { aside.parts = it.parts }
             withContext(Dispatchers.Main + NonCancellable) {
                 aside.parts = result.parts
                 aside.running = false
                 usage.finished(spec, result)
-                Keepalive.release(reason)
+                hold.release()
             }
         }
         return true
@@ -221,8 +220,7 @@ class Runs(
         run.live = emptyList()
         run.fresh = false
         save(run)
-        val reason = "${spec.name} is working#run-${run.id}"
-        Keepalive.hold(reason, task = true)
+        val hold = Keepalive.hold("${spec.name} is working", task = true)
         run.job = scope.launch {
             val result = turns.take(spec, ask) { now ->
                 run.live = now.parts
@@ -239,7 +237,7 @@ class Runs(
                 run.waiters.forEach { it.complete(done) }
                 run.waiters.clear()
                 usage.finished(spec, result)
-                Keepalive.release(reason)
+                hold.release()
                 if (!result.stopped) Notifier.taskFinished(context, run, spec, done)
             }
         }

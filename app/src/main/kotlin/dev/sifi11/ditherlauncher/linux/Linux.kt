@@ -61,7 +61,7 @@ class Linux(private val context: Context, private val scope: CoroutineScope, pri
     fun install(): Job = synchronized(this) {
         job?.takeIf { it.isActive }?.let { return it }
         scope.launch(Dispatchers.IO) {
-            Keepalive.hold("Setting up Ubuntu")
+            val hold = Keepalive.hold("Setting up Ubuntu")
             try { lock.withLock {
                 var step = "Preparing"
                 try {
@@ -94,7 +94,7 @@ class Linux(private val context: Context, private val scope: CoroutineScope, pri
                     _state.value = LinuxState.Failed(step, e.message ?: e.javaClass.simpleName)
                 }
             } } finally {
-                Keepalive.release("Setting up Ubuntu")
+                hold.release()
             }
         }.also { job = it }
     }

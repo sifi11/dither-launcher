@@ -118,7 +118,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
         val log = StringBuilder()
         status[id] = AgentStatus.Working("Waiting", "")
         return scope.launch(Dispatchers.IO) {
-            Keepalive.hold("$action ${spec.name}#agent-$id")
+            val hold = Keepalive.hold("$action ${spec.name}")
             try {
                 queue.withLock {
                     status[id] = AgentStatus.Working(action, "")
@@ -132,7 +132,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
                 log.append("\n").append(e.message)
                 status[id] = AgentStatus.Failed(action, plainText(log.toString()).takeLast(4000))
             } finally {
-                Keepalive.release("$action ${spec.name}#agent-$id")
+                hold.release()
             }
         }.also { jobs[id] = it }
     }

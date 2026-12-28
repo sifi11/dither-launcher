@@ -12,9 +12,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings as AndroidSettings
 import android.util.Log
-import design.dither.theme.DitherPalette
-import design.dither.theme.ThemeMode
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.data.Look
+import dev.sifi11.ditherlauncher.data.setLook
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
 import java.util.concurrent.CountDownLatch
@@ -77,11 +77,12 @@ class KeyboardLink : ContentProvider() {
     }
 
     private fun theme(new: Bundle): Bundle {
-        val s = DitherApp.instance.settings
-        new.getString("palette")?.let { p -> if (DitherPalette.entries.any { it.name == p } && p != s.palette) s.palette = p }
-        new.getString("mode")?.let { m -> if (ThemeMode.entries.any { it.name == m } && m != s.mode) s.mode = m }
-        val dither = new.getFloat("dither", s.dither)
-        if (dither.isFinite() && dither != s.dither) s.dither = dither.coerceIn(0f, 1f)
+        // What this launcher doesn't know, such as a palette only a newer app has, is left as it is.
+        DitherApp.instance.settings.setLook(
+            new.getString("palette")?.let(Look::palette),
+            new.getString("mode")?.let(Look::mode),
+            if (new.containsKey("dither")) Look.dither(new.getFloat("dither", Float.NaN)) else null,
+        )
         return state()
     }
 
