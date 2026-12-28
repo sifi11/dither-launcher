@@ -17,6 +17,7 @@ import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.Apps
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
 import dev.sifi11.ditherlauncher.apps.LaunchTarget
+import dev.sifi11.ditherlauncher.apps.Page
 import dev.sifi11.ditherlauncher.apps.Widgets
 import dev.sifi11.ditherlauncher.bridge.Bridge
 import dev.sifi11.ditherlauncher.bridge.Commands
@@ -53,6 +54,8 @@ class DitherApp : Application() {
     lateinit var usage: Usage private set
     lateinit var runs: Runs private set
     lateinit var apps: Apps private set
+    /** The Apps page. */
+    lateinit var page: Page private set
     lateinit var widgets: Widgets private set
     lateinit var cards: Cards private set
     lateinit var store: dev.sifi11.ditherlauncher.apps.LinuxStore private set
@@ -87,7 +90,8 @@ class DitherApp : Application() {
         }
         runs = Runs(this, linux, agents, turns, settings, usage, scope)
         apps = Apps(this, linux, scope)
-        widgets = Widgets(this, settings)
+        page = Page(settings) { widgets.forget(it) }
+        widgets = Widgets(this, page)
         cards = Cards(this)
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
         terminals = Terminals(this, linux) { settings.batterySaver }

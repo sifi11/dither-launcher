@@ -6,9 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
+import dev.sifi11.ditherlauncher.apps.PageStore
 
 /** The launcher's settings, as Compose state written straight through to SharedPreferences. */
-class Settings(context: Context) {
+class Settings(context: Context) : PageStore {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     private fun string(key: String, default: String) = Pref(key, default, { prefs.getString(key, default) ?: default }) { prefs.edit().putString(key, it).apply() }
@@ -68,10 +69,10 @@ class Settings(context: Context) {
     var dock by string("dock", "")
     var hidden by string("hidden", "")
 
-    /** The Apps page as the user arranged it, in [dev.sifi11.ditherlauncher.apps.AppPage]'s format. Empty until apps are added. */
-    var page by string("page", "")
-    var pageColumns by int("pageColumns", 4)
-    var pageRows by int("pageRows", 5)
+    /** The Apps page as the user arranged it. Empty until apps are added. Changed only through [dev.sifi11.ditherlauncher.apps.Page]. */
+    override var page by string("page", "")
+    override var pageColumns by int("pageColumns", 4)
+    override var pageRows by int("pageRows", 5)
     var pageLabels by bool("pageLabels", true)
     /** Shows the phone's wallpaper behind the Apps page, under this much of the theme's background. */
     var wallpaper by bool("wallpaper", false)
