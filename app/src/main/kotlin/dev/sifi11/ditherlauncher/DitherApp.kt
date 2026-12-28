@@ -32,6 +32,7 @@ import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.terminal.Terminals
+import dev.sifi11.ditherlauncher.update.LanguagePacks
 import dev.sifi11.ditherlauncher.update.Updates
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,8 @@ class DitherApp : Application() {
     lateinit var appWindows: AppWindows private set
     lateinit var freezer: Freezer private set
     lateinit var updates: Updates private set
+    /** What is being downloaded for Dither Keyboard. */
+    lateinit var languages: LanguagePacks private set
     private lateinit var bridge: Bridge
 
     /** True while any of the launcher's screens is visible. */
@@ -112,6 +115,7 @@ class DitherApp : Application() {
             scope.launch(Dispatchers.IO) { runCatching { linux.configureSaver() } }
         }
         updates = Updates(this, settings, scope) { foreground }
+        languages = LanguagePacks(java.io.File(cacheDir, "languages"), scope)
         updates.check()
 
         val commands = Commands(this)

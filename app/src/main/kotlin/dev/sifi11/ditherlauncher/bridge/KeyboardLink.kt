@@ -10,13 +10,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings as AndroidSettings
 import android.util.Log
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.data.Look
 import dev.sifi11.ditherlauncher.data.setLook
+import dev.sifi11.ditherlauncher.update.PackState
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
+import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
@@ -33,6 +36,11 @@ import kotlinx.coroutines.launch
  *   with its `state` (`idle`, `checking`, `current`, `available`, `downloading`, `ready`, `installing`
  *   or `failed`), and `version`, `fraction`, `size` and `message` where they apply. Installing happens
  *   on the launcher's own screen, opened with the route `keyboard-update` or `island-update`.
+ * - `language`, with a language's code: how far Dither Keyboard's pack for it is, as `state` (`idle`,
+ *   `downloading`, `ready` or `failed`), `fraction` and `message`. With `action` set to `download` it is
+ *   fetched from the keyboard's GitHub release named by `release`; once `ready` the keyboard reads it from
+ *   `language/<code>` under the link's URI, and `done` deletes it. Without a code it answers with nothing,
+ *   which says that this launcher can do it.
  *
  * Only Dither Keyboard and Dither Island may change the look and ask for their own updates.
  * Tasks can run commands, so `ask` and `run` also need the caller to be the keyboard the user has chosen:
@@ -47,6 +55,7 @@ class KeyboardLink : ContentProvider() {
         context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(themeChanged)
         // Runs once the app has started; until then it has no updater.
         main.post { DitherApp.instance.run {
+            scope.launch { languages.states.collect { announce() } }
             for (updater in updates.companions) scope.launch { updater.state.collect { announce() } }
         } }
         return true
@@ -63,6 +72,7 @@ class KeyboardLink : ContentProvider() {
                 ISLAND -> onMain { update(DitherApp.instance.updates.island, arg) }
                 else -> null
             }
+            "language" -> if (caller in KEYBOARDS) onMain { language(arg, extras) } else null
             "ask" -> if (chosen(caller) && !arg.isNullOrBlank()) onMain { ask(arg) } else null
             "run" -> if (chosen(caller) && arg != null) onMain { run(arg) } else null
             else -> null
@@ -116,6 +126,31 @@ class KeyboardLink : ContentProvider() {
             announce()
         }
         return Bundle().apply { putString("run", run.id) }
+    }
+
+    private fun language(code: String?, extras: Bundle?): Bundle {
+        val packs = DitherApp.instance.languages
+        if (code == null) return Bundle()
+        when (extras?.getString("action")) {
+            "download" -> packs.download(code, extras.getString("release").orEmpty())
+            "done" -> packs.done(code)
+        }
+        return Bundle().apply {
+            when (val s = packs.states.value[code]) {
+                null -> putString("state", "idle")
+                is PackState.Downloading -> { putString("state", "downloading"); putFloat("fraction", s.fraction) }
+                is PackState.Ready -> putString("state", "ready")
+                is PackState.Failed -> { putString("state", "failed"); putString("message", s.message) }
+            }
+        }
+    }
+
+    /** Hands Dither Keyboard a language pack that has been downloaded for it. */
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val path = uri.pathSegments
+        if (callingPackage !in KEYBOARDS || mode != "r" || path.size != 2 || path[0] != "language") throw FileNotFoundException("Nothing at $uri")
+        val file = DitherApp.instance.languages.ready(path[1]) ?: throw FileNotFoundException("Nothing at $uri")
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     private fun run(id: String): Bundle = Bundle().apply {
