@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 private val LocalSaverOnly = staticCompositionLocalOf { false }
 
 /**
- * What the battery saver changes on screen. Spinners, equalizers and drifting backdrops hold still, as
+ * What Android's Battery Saver changes on screen. Spinners, equalizers and drifting backdrops hold still, as
  * with Android's "remove animations": one of them alone redraws the screen on every refresh for as long as an
  * agent works. [RunningMark] still moves, in slow steps. The screen refreshes at 60 Hz while the launcher
  * is in front, rather than 90 or 120.

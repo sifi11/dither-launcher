@@ -87,7 +87,7 @@ class Display(private val context: Context, private val linux: Linux, private va
             }.distinctUntilChanged().collectLatest { unused ->
                 if (!unused) return@collectLatest
                 delay(UNUSED_MILLIS)
-                if (saver()) stop()
+                stop()
             }
         }
     }
@@ -322,7 +322,7 @@ class Display(private val context: Context, private val linux: Linux, private va
     fun linuxFile(guestPath: String): File = linux.paths.host(guestPath)
 
     companion object {
-        /** How long the display may sit empty before the battery saver stops it. */
+        /** How long the display may sit empty before it stops. */
         private const val UNUSED_MILLIS = 120_000L
 
         fun command(app: AppEntry.Linux) = listOf("/bin/bash", "-lc", "exec " + DesktopEntries.command(app.exec))

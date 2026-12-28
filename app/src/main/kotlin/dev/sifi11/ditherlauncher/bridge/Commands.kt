@@ -310,7 +310,7 @@ class Commands(private val app: DitherApp) {
               tasks                           list recent tasks
               agents [install|update|remove <id>]
                                               list or manage agents
-              home                            go to the home screen
+              home                            go to the Home page, where cards are
         """.trimIndent()
     }
 }

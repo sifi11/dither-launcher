@@ -21,10 +21,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -61,151 +66,212 @@ import dev.sifi11.ditherlauncher.UiEvent
 import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGHT, "Soft" to ThemeMode.SOFT, "White" to ThemeMode.WHITE, "Dark" to ThemeMode.DARK, "Black" to ThemeMode.BLACK)
 
+/** The big entries in Settings, each a page of its own. */
+enum class Section(val title: String) {
+    Appearance("Appearance"),
+    HomeAndApps("Home and Apps"),
+    Agents("Agents"),
+    Linux("Linux"),
+    About("Updates and about"),
+}
+
 @Composable
 fun SettingsScreen(app: DitherApp, navigator: Navigator) {
+    SettingsList("Settings", navigator, large = true) {
+        items(Section.entries) { section ->
+            ListRow(section.title, supporting = summary(app, section), onClick = { navigator.push(Route.SettingsSection(section)) }, trailing = {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(end = 12.dp), tint = Dither.colors.textTertiary)
+            })
+        }
+        item { ListRow("Android settings", supporting = "Wi-Fi, sound, battery and the rest of the phone", onClick = { app.apps.openSystemSettings() }) }
+    }
+}
+
+/** What a section is set to, in a line under its name. */
+@Composable
+private fun summary(app: DitherApp, section: Section): String {
     val s = app.settings
-    val context = LocalContext.current
-    val list = rememberLazyListState()
-    var keys by remember { mutableStateOf(false) }
-    var erase by remember { mutableStateOf(false) }
-    var licenses by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader("Settings", onBack = { navigator.back() }, large = true)
-        LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = 48.dp)) {
-            item { SectionHeader("Look") }
-            for (bright in listOf(false, true)) item {
-                Text(if (bright) "BRIGHT" else "QUIET", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = Dither.colors.textTertiary, style = Dither.type.overline)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DitherPalette.entries.filter { it.isBright == bright }.forEach { p -> DitherChip(p.label, s.paletteValue == p, { s.palette = p.name }) }
-                }
+    return when (section) {
+        Section.Appearance -> "${s.paletteValue.label} · ${modes.first { it.second == s.modeValue }.first}"
+        Section.HomeAndApps -> "${app.page.columns} × ${app.page.rows} apps" + if (s.wallpaper) " · Wallpaper" else ""
+        Section.Agents -> "${app.agents.installedAgents.size} installed" + if (s.autoApprove) " · Act without asking" else ""
+        Section.Linux -> "Ubuntu · ${linuxStatus(app)}"
+        Section.About -> {
+            val waiting = app.updates.installed.filter { updater ->
+                val state by updater.state.collectAsState()
+                state is UpdateState.Available || state is UpdateState.ReadyToInstall || state is UpdateState.NeedsPermission
             }
-            item { SegmentedTabs(modes.map { it.first }, modes.indexOfFirst { it.second == s.modeValue }.coerceAtLeast(0), { s.mode = modes[it].second.name }) }
-            item { Toggle("Dithering", "The pixel layer: fades, backdrops and edges in Bayer dots", s.dither > 0f) { s.dither = if (it) 1f else 0f } }
-            item { Toggle("Dithered icons", "Draw app icons in one colour through the dither matrix", s.ditheredIcons) { s.ditheredIcons = it } }
-            item { WallpaperSettings(app) }
-            item { Toggle("Clock on the home screen", null, s.showClock) { s.showClock = it } }
-            item {
-                Toggle("Usage on the home screen", "The agent's 5-hour and weekly limits, or what it has spent on an API key", s.showUsage) {
-                    s.showUsage = it
-                    app.refreshUsage()
-                }
-            }
-
-            item { SectionHeader("Agents") }
-            item {
-                Toggle("Act without asking", "Tasks edit files and run commands in Ubuntu on their own. They can't reach the phone's own files.", s.autoApprove) { s.autoApprove = it }
-            }
-            item {
-                Toggle("Let agents control the launcher", "Through `dither`: open apps and links, notify, add home cards, change the theme", s.bridgeControl) { s.bridgeControl = it }
-            }
-            item { ListRow("Keys and environment", supporting = "API keys and variables every agent and shell gets", onClick = { keys = true }) }
-            item { ListRow("Manage agents", supporting = "${app.agents.installedAgents.size} installed", onClick = { navigator.tab(Route.Agents) }) }
-
-            item { SectionHeader("Linux") }
-            item {
-                val state = app.linux.state.value
-                val free = StatFs(context.filesDir.path).availableBytes shr 30
-                ListRow(
-                    "Ubuntu 24.04 LTS",
-                    supporting = when (state) {
-                        LinuxState.Ready -> "Ready · $free GB free on the phone"
-                        is LinuxState.Working -> state.step
-                        is LinuxState.Failed -> "${state.step} failed"
-                        LinuxState.Missing -> "Not installed"
-                    },
-                )
-            }
-            item {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("Repair", { app.linux.repair() }, style = PillStyle.Secondary, compact = true, enabled = app.linux.state.value !is LinuxState.Working)
-                    PillButton("Erase Ubuntu", { erase = true }, style = PillStyle.Danger, compact = true)
-                }
-            }
-            item {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                    Text("Linux display scale", style = Dither.type.bodyStrong, color = Dither.colors.text)
-                    Text("Phone pixels per Linux pixel. Bigger is easier to tap.", style = Dither.type.small, color = Dither.colors.textSecondary)
-                }
-            }
-            item {
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1f, 1.5f, 2f, 2.5f, 3f).forEach { v -> DitherChip("${v}×".replace(".0×", "×"), s.displayScale == v, { s.displayScale = v }) }
-                }
-            }
-            item { Toggle("Trackpad mode", "Drag to move a cursor instead of touching directly", s.displayTrackpad) { s.displayTrackpad = it } }
-
-            item { Toggle("Linux apps in their own windows", "Each Linux app opens as its own app, with a card in Recents. Off: they share the Linux display.", s.linuxAppWindows) { s.linuxAppWindows = it } }
-
-            item { SectionHeader("Launcher") }
-            item {
-                ListRow("Make Dither your home screen", onClick = {
-                    val roles = context.getSystemService(RoleManager::class.java)
-                    val intent = if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) roles.createRequestRoleIntent(RoleManager.ROLE_HOME)
-                    else Intent(AndroidSettings.ACTION_HOME_SETTINGS)
-                    runCatching { (context as android.app.Activity).startActivityForResult(intent, 1) }
-                })
-            }
-            item { ListRow("Android settings", onClick = { app.apps.openSystemSettings() }) }
-            item {
-                ListRow(
-                    "Keep Linux running in the background",
-                    supporting = "Android 12+ may stop long tasks. Allow unrestricted battery use for the launcher.",
-                    onClick = {
-                        runCatching {
-                            context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
-                        }
-                    },
-                )
-            }
-            item {
-                Toggle(
-                    "Battery saver",
-                    "Still or slower indicators, a 60 Hz screen, fewer redraws and a 30 fps Linux display. Linux pauses sooner, and its apps also pause a minute after you leave the launcher, unless an agent is working. An empty Linux display turns itself off.",
-                    s.batterySaver,
-                ) {
-                    s.batterySaver = it
-                    app.freezer.update()
-                    scope.launch(Dispatchers.IO) { runCatching { app.linux.configureSaver() } }
-                }
-            }
-            item {
-                Toggle(
-                    "Pause Linux while the screen is off",
-                    "Terminals and Linux apps stop soon after the screen goes off and carry on when it's back, even while an agent works, so only the agent uses the battery. Agent tasks, agents in a terminal and installs keep running.",
-                    s.pauseWhenScreenOff,
-                ) {
-                    s.pauseWhenScreenOff = it
-                    app.freezer.update()
-                }
-            }
-            item { SectionHeader("Updates") }
-            app.updates.installed.forEach { updater -> item { UpdateRow(updater) } }
-            item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
-            item {
-                ListRow(
-                    "Update Linux packages",
-                    supporting = if (app.linux.ready) "Runs sudo apt update and full-upgrade in a terminal, as you" else "Available once Ubuntu is ready",
-                    onClick = {
-                        if (!app.linux.ready) return@ListRow
-                        app.terminals.showScript("sudo apt-get update && sudo apt-get full-upgrade; echo; read -rp 'Press Enter to close' _", "Update Linux")
-                    },
-                )
-            }
-
-            item { SectionHeader("About") }
-            item { ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = "Built with the Dither design system", onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sifi11/dither-launcher"))) }) }
-            item { ListRow("Open-source licences", onClick = { licenses = true }) }
+            if (waiting.isEmpty()) "Version ${BuildConfig.VERSION_NAME}" else "Update for ${waiting.joinToString { it.target.name }}"
         }
     }
+}
 
+@Composable
+private fun linuxStatus(app: DitherApp): String {
+    val state by app.linux.state.collectAsState()
+    return when (val now = state) {
+        LinuxState.Ready -> "Ready"
+        is LinuxState.Working -> now.step
+        is LinuxState.Failed -> "${now.step} failed"
+        LinuxState.Missing -> "Not installed"
+    }
+}
+
+@Composable
+private fun SettingsList(title: String, navigator: Navigator, large: Boolean = false, content: LazyListScope.() -> Unit) {
+    val list = rememberLazyListState()
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenHeader(title, onBack = { navigator.back() }, large = large)
+        LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = 48.dp), content = content)
+    }
+}
+
+@Composable
+fun SettingsSectionScreen(app: DitherApp, navigator: Navigator, section: Section) {
+    when (section) {
+        Section.Appearance -> AppearanceSettings(app, navigator)
+        Section.HomeAndApps -> HomeAndAppsSettings(app, navigator)
+        Section.Agents -> AgentSettings(app, navigator)
+        Section.Linux -> LinuxSettings(app, navigator)
+        Section.About -> AboutSettings(app, navigator)
+    }
+}
+
+@Composable
+private fun AppearanceSettings(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    SettingsList(Section.Appearance.title, navigator) {
+        item { SectionHeader("Palette") }
+        for (bright in listOf(false, true)) item {
+            Text(if (bright) "BRIGHT" else "QUIET", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = Dither.colors.textTertiary, style = Dither.type.overline)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DitherPalette.entries.filter { it.isBright == bright }.forEach { p -> DitherChip(p.label, s.paletteValue == p, { s.palette = p.name }) }
+            }
+        }
+
+        item { SectionHeader("Mode") }
+        item { SegmentedTabs(modes.map { it.first }, modes.indexOfFirst { it.second == s.modeValue }.coerceAtLeast(0), { s.mode = modes[it].second.name }) }
+
+        item { SectionHeader("Dither") }
+        item { Toggle("Dithering", "The pixel layer: fades, backdrops and edges in Bayer dots", s.dither > 0f) { s.dither = if (it) 1f else 0f } }
+        item { Toggle("Dithered icons", "Draw app icons in one color through the dither matrix", s.ditheredIcons) { s.ditheredIcons = it } }
+    }
+}
+
+@Composable
+private fun HomeAndAppsSettings(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    val context = LocalContext.current
+    SettingsList(Section.HomeAndApps.title, navigator) {
+        item { SectionHeader("Home") }
+        item { Toggle("Clock", null, s.showClock) { s.showClock = it } }
+        item {
+            Toggle("Usage", "The agent's 5-hour and weekly limits, or what it has spent on an API key", s.showUsage) {
+                s.showUsage = it
+                app.refreshUsage()
+            }
+        }
+
+        item { SectionHeader("Apps") }
+        item { PageGridSettings(app) }
+        item { WallpaperSettings(app) }
+
+        item { SectionHeader("Phone") }
+        item {
+            ListRow("Make Dither your home screen", onClick = {
+                val roles = context.getSystemService(RoleManager::class.java)
+                val intent = if (roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) roles.createRequestRoleIntent(RoleManager.ROLE_HOME)
+                else Intent(AndroidSettings.ACTION_HOME_SETTINGS)
+                runCatching { (context as android.app.Activity).startActivityForResult(intent, 1) }
+            })
+        }
+    }
+}
+
+@Composable
+private fun AgentSettings(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    var keys by remember { mutableStateOf(false) }
+    SettingsList(Section.Agents.title, navigator) {
+        item {
+            Toggle("Act without asking", "Tasks edit files and run commands in Ubuntu on their own. They can't reach the phone's own files.", s.autoApprove) { s.autoApprove = it }
+        }
+        item {
+            Toggle("Let agents control the launcher", "Through `dither`: open apps and links, notify, add home cards, change the theme", s.bridgeControl) { s.bridgeControl = it }
+        }
+        item { ListRow("Keys and environment", supporting = "API keys and variables every agent and shell gets", onClick = { keys = true }) }
+        item { ListRow("Manage agents", supporting = "${app.agents.installedAgents.size} installed", onClick = { navigator.tab(Route.Agents) }) }
+    }
     if (keys) KeysSheet(app) { keys = false }
+}
+
+@Composable
+private fun LinuxSettings(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var erase by remember { mutableStateOf(false) }
+    SettingsList(Section.Linux.title, navigator) {
+        item { SectionHeader("Ubuntu") }
+        item {
+            val free = StatFs(context.filesDir.path).availableBytes shr 30
+            ListRow("Ubuntu 24.04 LTS", supporting = linuxStatus(app) + if (app.linux.ready) " · $free GB free on the phone" else "")
+        }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Repair", { app.linux.repair() }, style = PillStyle.Secondary, compact = true, enabled = app.linux.state.value !is LinuxState.Working)
+                PillButton("Erase Ubuntu", { erase = true }, style = PillStyle.Danger, compact = true)
+            }
+        }
+        item {
+            ListRow(
+                "Update Linux packages",
+                supporting = if (app.linux.ready) "Runs sudo apt update and full-upgrade in a terminal, as you" else "Available once Ubuntu is ready",
+                onClick = {
+                    if (!app.linux.ready) return@ListRow
+                    app.terminals.showScript("sudo apt-get update && sudo apt-get full-upgrade; echo; read -rp 'Press Enter to close' _", "Update Linux")
+                },
+            )
+        }
+
+        item { SectionHeader("Apps and display") }
+        item {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text("Linux display scale", style = Dither.type.bodyStrong, color = Dither.colors.text)
+                Text("Phone pixels per Linux pixel. Bigger is easier to tap.", style = Dither.type.small, color = Dither.colors.textSecondary)
+            }
+        }
+        item {
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1f, 1.5f, 2f, 2.5f, 3f).forEach { v -> DitherChip("${v}×".replace(".0×", "×"), s.displayScale == v, { s.displayScale = v }) }
+            }
+        }
+        item { Toggle("Trackpad mode", "Drag to move a cursor instead of touching directly", s.displayTrackpad) { s.displayTrackpad = it } }
+        item { Toggle("Linux apps in their own windows", "Each Linux app opens as its own app, with a card in Recents. Off: they share the Linux display.", s.linuxAppWindows) { s.linuxAppWindows = it } }
+
+        item { SectionHeader("In the background") }
+        item {
+            Toggle("Pause while the screen is off", "Always on during Battery Saver", s.pauseWhenScreenOff) {
+                s.pauseWhenScreenOff = it
+                app.freezer.update()
+            }
+        }
+        item {
+            ListRow(
+                "Keep Linux running in the background",
+                supporting = "Android 12+ may stop long tasks. Allow unrestricted battery use for the launcher.",
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+                    }
+                },
+            )
+        }
+    }
     if (erase) {
         DitherDialog({ erase = false }, "Erase Ubuntu?", buttons = {
             PillButton("Cancel", { erase = false }, Modifier.weight(1f), style = PillStyle.Secondary)
@@ -219,9 +285,25 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
             Text("Everything in it goes: agents, their sign-ins, task folders and Linux apps. Your Android apps are untouched.", style = Dither.type.body, color = Dither.colors.textSecondary)
         }
     }
+}
+
+@Composable
+private fun AboutSettings(app: DitherApp, navigator: Navigator) {
+    val s = app.settings
+    val context = LocalContext.current
+    var licenses by remember { mutableStateOf(false) }
+    SettingsList(Section.About.title, navigator) {
+        item { SectionHeader("Updates") }
+        app.updates.installed.forEach { updater -> item { UpdateRow(updater) } }
+        item { Toggle("Check for updates automatically", null, s.checkUpdates) { s.checkUpdates = it } }
+
+        item { SectionHeader("About") }
+        item { ListRow("Dither Launcher ${BuildConfig.VERSION_NAME}", supporting = "Built with the Dither design system", onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sifi11/dither-launcher"))) }) }
+        item { ListRow("Open-source licenses", onClick = { licenses = true }) }
+    }
     if (licenses) {
         DitherSheet({ licenses = false }) {
-            Text("Licences", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
+            Text("Licenses", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
             LogBox(context.assets.open("NOTICE.md").bufferedReader().readText(), Modifier.padding(16.dp).heightIn(max = 480.dp))
             Spacer(Modifier.height(12.dp))
         }

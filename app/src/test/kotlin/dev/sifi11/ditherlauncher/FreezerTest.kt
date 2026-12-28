@@ -45,8 +45,10 @@ class FreezerTest {
         assertEquals(Pause.Everything, wanted(awake = false, saver = false))
         assertEquals(Pause.Everything, wanted(awake = false, busy = true))
         assertEquals(Pause.Nothing, wanted(awake = false, busy = true, working = true))
-        assertEquals(Pause.Nothing, wanted(awake = false, enabled = false))
-        // Another app in front: the display alone, with the saver on and no agent at work.
+        // Battery Saver pauses whatever the setting says. Without it the setting decides.
+        assertEquals(Pause.Everything, wanted(awake = false, enabled = false))
+        assertEquals(Pause.Nothing, wanted(awake = false, enabled = false, saver = false))
+        // Another app in front: the display alone, with Battery Saver on and no agent at work.
         assertEquals(Pause.Display, wanted())
         assertEquals(Pause.Nothing, wanted(busy = true))
         assertEquals(Pause.Nothing, wanted(saver = false))

@@ -39,9 +39,9 @@ object Notifier {
 
     fun fromAgent(context: Context, title: String, body: String, id: Int) = post(context, AGENTS, id, title, body, null)
 
-    /** Tells the user a release of [app] is out. Tapping it opens Settings. */
+    /** Tells the user a release of [app] is out. Tapping it opens the updates in Settings. */
     fun updateAvailable(context: Context, app: String, version: String) {
-        post(context, UPDATES, "$UPDATES $app".hashCode(), "Update available", "$app $version is ready to download.", "settings")
+        post(context, UPDATES, "$UPDATES $app".hashCode(), "Update available", "$app $version is ready to download.", "updates")
     }
 
     private fun post(context: Context, channel: String, id: Int, title: String, body: String, route: String?) {

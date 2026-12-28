@@ -195,7 +195,7 @@ private fun AgentSheet(app: DitherApp, spec: AgentSpec, onDismiss: () -> Unit) {
                 Text(spec.login.hint, Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary)
                 if (spec.login.env.isNotEmpty()) {
                     Text(
-                        "Or put ${spec.login.env.joinToString(" or ")} in Settings > Keys.",
+                        "Or put ${spec.login.env.joinToString(" or ")} in Settings > Agents > Keys and environment.",
                         Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = Dither.type.small, color = colors.textTertiary,
                     )
                 }

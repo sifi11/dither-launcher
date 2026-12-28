@@ -43,14 +43,8 @@ class Settings(context: Context) : PageStore {
     var terminalTextSp by float("terminalTextSp", 13f)
     /** Linux GUI apps open as their own Android tasks, each with a card in Recents, instead of on the shared Linux display. */
     var linuxAppWindows by bool("linuxAppWindows", true)
-    /** Terminals and Linux apps pause a minute after the screen goes off, unless a task is running. */
-    var pauseWhenScreenOff by bool("pauseWhenScreenOff", true)
-
-    /**
-     * Trades polish for battery everywhere: still indicators, a 60 Hz screen, fewer redraws, a slower Linux display,
-     * quicker pausing, and fewer agent starts just to ask about usage.
-     */
-    var batterySaver by bool("batterySaver", true)
+    /** Terminals and Linux apps pause a minute after the screen goes off. With Android's Battery Saver on they do anyway. */
+    var pauseWhenScreenOff by bool("pauseWhenScreenOff", false)
 
     /** Look for new releases on GitHub now and then. */
     var checkUpdates by bool("checkUpdates", true)
