@@ -65,7 +65,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
             try {
                 linux.paths.host(cwd).mkdirs()
                 val result = linux.guest.run(
-                    listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", script), cwd = cwd, env = spec.env + mapOf("CI" to "1", "NO_COLOR" to "1"),
+                    AgentLaunch.script(script), cwd = cwd, env = AgentLaunch.headless(spec),
                     keep = 2 * 1024 * 1024,
                 )
                 SlashCommands.parseFound(result.output).takeIf { it.isNotEmpty() }?.let { found[key] = it }
@@ -154,7 +154,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
 
     private suspend fun guestScript(script: String, spec: AgentSpec, log: StringBuilder) {
         val result = linux.guest.run(
-            listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", "set -eo pipefail\n$script"),
+            AgentLaunch.script("set -eo pipefail\n$script"),
             env = spec.env,
         ) { append(spec, log, it) }
         if (!result.ok) throw IllegalStateException("Stopped with exit code ${result.code}")
@@ -163,7 +163,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
     private suspend fun afterInstall(spec: AgentSpec, log: StringBuilder) {
         spec.setup?.let { guestScript(it, spec, log) }
         linkInstructions(spec)
-        val version = linux.guest.run(listOf("/usr/local/lib/dither/run.sh") + spec.versionCmd, env = spec.env)
+        val version = linux.guest.run(AgentLaunch.command(spec.versionCmd), env = spec.env)
         val line = plainText(version.output).lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && version.ok }
         saveVersion(spec.id, line?.take(60))
         log.append("\n").append(line ?: "Installed")

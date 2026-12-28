@@ -19,8 +19,24 @@ class GuestResult(val code: Int, val output: String) {
     val ok get() = code == 0
 }
 
+/** Runs a command in Ubuntu to completion. [Guest] does it through proot; tests stand in for it. */
+interface GuestRunner {
+    /**
+     * Passes on output as it arrives, off the caller's thread, and returns the last [keep] characters
+     * or so of it. Cancelling the coroutine stops the command and everything it started.
+     */
+    suspend fun run(
+        command: List<String>,
+        user: GuestUser = GuestUser.Dither,
+        cwd: String = user.home,
+        env: Map<String, String> = emptyMap(),
+        keep: Int = 256 * 1024,
+        onText: (String) -> Unit = {},
+    ): GuestResult
+}
+
 /** Runs commands in Ubuntu without a terminal. */
-class Guest(val paths: GuestPaths, val proot: Proot) {
+class Guest(val paths: GuestPaths, val proot: Proot) : GuestRunner {
     fun start(
         command: List<String>,
         user: GuestUser = GuestUser.Dither,
@@ -41,17 +57,13 @@ class Guest(val paths: GuestPaths, val proot: Proot) {
             .also { if (!input) it.outputStream.close() }
     }
 
-    /**
-     * Runs to completion, passing on output as it arrives. Cancelling the coroutine stops the
-     * command and everything it started.
-     */
-    suspend fun run(
+    override suspend fun run(
         command: List<String>,
-        user: GuestUser = GuestUser.Dither,
-        cwd: String = user.home,
-        env: Map<String, String> = emptyMap(),
-        keep: Int = 256 * 1024,
-        onText: (String) -> Unit = {},
+        user: GuestUser,
+        cwd: String,
+        env: Map<String, String>,
+        keep: Int,
+        onText: (String) -> Unit,
     ): GuestResult = withContext(Dispatchers.IO) {
         val process = start(command, user, cwd, env)
         coroutineScope {
