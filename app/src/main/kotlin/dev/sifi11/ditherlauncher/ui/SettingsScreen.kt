@@ -52,6 +52,7 @@ import design.dither.dither.ditherScrollEdges
 import design.dither.theme.Dither
 import design.dither.theme.DitherPalette
 import design.dither.theme.ThemeMode
+import design.dither.theme.isBright
 import design.dither.theme.label
 import dev.sifi11.ditherlauncher.BuildConfig
 import dev.sifi11.ditherlauncher.DitherApp
@@ -79,9 +80,10 @@ fun SettingsScreen(app: DitherApp, navigator: Navigator) {
         ScreenHeader("Settings", onBack = { navigator.back() }, large = true)
         LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = 48.dp)) {
             item { SectionHeader("Look") }
-            item {
+            for (bright in listOf(false, true)) item {
+                Text(if (bright) "BRIGHT" else "QUIET", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = Dither.colors.textTertiary, style = Dither.type.overline)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DitherPalette.entries.forEach { p -> DitherChip(p.label, s.paletteValue == p, { s.palette = p.name }) }
+                    DitherPalette.entries.filter { it.isBright == bright }.forEach { p -> DitherChip(p.label, s.paletteValue == p, { s.palette = p.name }) }
                 }
             }
             item { SegmentedTabs(modes.map { it.first }, modes.indexOfFirst { it.second == s.modeValue }.coerceAtLeast(0), { s.mode = modes[it].second.name }) }

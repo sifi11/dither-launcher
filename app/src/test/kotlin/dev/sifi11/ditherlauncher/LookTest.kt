@@ -6,6 +6,7 @@ import dev.sifi11.ditherlauncher.data.Look
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 
 class LookTest {
     @Test fun namesAreReadInAnyCase() {
@@ -13,6 +14,12 @@ class LookTest {
         for (m in ThemeMode.entries) assertEquals(listOf(m, m), listOf(Look.mode(m.name), Look.mode(m.name.lowercase())))
         assertNull(Look.palette("bogus"))
         assertNull(Look.mode(""))
+    }
+
+    @Test fun agentsAreToldEveryPalette() {
+        val guide = File("src/main/assets/guest/AGENTS.md").readText()
+        val listed = Regex("""--palette ([^]]+)]""").find(guide)!!.groupValues[1].split("\\|")
+        assertEquals(DitherPalette.entries.map { it.name.lowercase() }, listed)
     }
 
     @Test fun ditherStaysInRange() {
