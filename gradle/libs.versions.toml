@@ -5,8 +5,8 @@ composeBom = "2025.10.01"
 activityCompose = "1.11.0"
 coreKtx = "1.17.0"
 coroutines = "1.10.2"
-# The latest main of github.com/sifi11/dither-design (v0.1.0 predates the soft and white modes).
-dither = "94f4ce1"
+# The same version of github.com/sifi11/dither-design as Dither Keyboard and Dither Island: a palette they don't have can't be shared with them.
+dither = "v0.2.0"
 junit = "4.13.2"
 
 [libraries]

@@ -28,7 +28,7 @@ This is Ubuntu 24.04 running under proot inside an Android home-screen app, on t
 | `dither term [command...]` | Opens a terminal tab, optionally running a command. |
 | `dither copy [text]` | Puts text (or stdin) on the phone's clipboard. |
 | `dither share <file>` | Opens Android's share sheet for a file. |
-| `dither theme [--palette slate\|graphite\|moss\|dune\|plum\|harbor] [--mode system\|light\|soft\|white\|dark\|black] [--dither 0..1]` | Changes the launcher's look. |
+| `dither theme [--palette slate\|graphite\|moss\|dune\|plum\|harbor\|rose\|cobalt\|citrus\|blossom\|bubblegum\|peach\|lilac\|mint\|butter] [--mode system\|light\|soft\|white\|dark\|black] [--dither 0..1]` | Changes the launcher's look. |
 | `dither ask <agent> "prompt"` | Hands a task to another agent; `--wait` prints its answer. `dither agents` lists agents. |
 | `dither status` | Battery, network, storage, running tasks. |
 
