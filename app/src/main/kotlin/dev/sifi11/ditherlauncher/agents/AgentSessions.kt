@@ -102,7 +102,7 @@ class AgentSessions(
     }
 
     private fun show(spec: AgentSpec, command: List<String>, cwd: String, label: String) =
-        terminals.show(listOf("/usr/local/lib/dither/run.sh") + command, cwd, label, spec.id, spec.env)
+        terminals.show(AgentLaunch.command(command), cwd, label, spec.id, spec.env)
 
     private fun toast(text: String) = UiBus.send(UiEvent.Toast(text))
 

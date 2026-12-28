@@ -9,6 +9,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.sifi11.ditherlauncher.agents.AgentSessions
+import dev.sifi11.ditherlauncher.agents.AgentTurns
 import dev.sifi11.ditherlauncher.agents.Agents
 import dev.sifi11.ditherlauncher.agents.Runs
 import dev.sifi11.ditherlauncher.agents.Usage
@@ -35,8 +36,10 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -75,7 +78,14 @@ class DitherApp : Application() {
         linux = Linux(this, scope) { settings.batterySaver }
         agents = Agents(this, linux, scope)
         usage = Usage(this, linux, agents, scope)
-        runs = Runs(this, linux, agents, settings, usage, scope)
+        val turns = AgentTurns(linux.guest) { show ->
+            // Nobody sees it while the launcher is in the background; the finished turn has it all anyway.
+            visible.first { it }
+            show()
+            // Many times a second, but never faster than a screen can show: each showing lays the whole answer out again.
+            delay(if (settings.batterySaver) 250 else 60)
+        }
+        runs = Runs(this, linux, agents, turns, settings, usage, scope)
         apps = Apps(this, linux, scope)
         widgets = Widgets(this, settings)
         cards = Cards(this)

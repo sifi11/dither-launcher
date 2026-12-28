@@ -281,8 +281,8 @@ class Usage(context: Context, private val linux: Linux, private val agents: Agen
                 val result = turns.withPermit {
                     withTimeout(90_000) {
                         linux.guest.run(
-                            listOf("/usr/local/lib/dither/run.sh", "/bin/bash", "-c", how.script), cwd = cwd,
-                            env = spec.env + mapOf("CI" to "1", "NO_COLOR" to "1"),
+                            AgentLaunch.script(how.script), cwd = cwd,
+                            env = AgentLaunch.headless(spec),
                         )
                     }
                 }
@@ -301,9 +301,9 @@ class Usage(context: Context, private val linux: Linux, private val agents: Agen
     }
 
     /** Counts what a finished task cost if it was paid for by the token, then asks the agent where it stands. */
-    fun finished(spec: AgentSpec, stream: AgentStream) {
-        val cost = stream.cost
-        if (stream.payAsYouGo && cost != null && cost > 0) {
+    fun finished(spec: AgentSpec, turn: TurnResult) {
+        val cost = turn.cost
+        if (turn.payAsYouGo && cost != null && cost > 0) {
             ledger.add(spec.id, cost, LocalDate.now())
             runCatching { file.writeText(ledger.toString()) }
             reports[spec.id]?.let { reports[spec.id] = counted(spec.id, it) }
