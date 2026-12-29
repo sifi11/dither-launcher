@@ -89,6 +89,7 @@
    "env": {},
    "setup": null,
    "instructionsFile": "~/.claude/CLAUDE.md",
+   "skillsLink": "~/.claude/skills",
    "approxDownloadMb": 121,
    "approxInstalledMb": 328,
    "stream": "claude",
@@ -852,6 +853,7 @@
    "env": {},
    "setup": null,
    "instructionsFile": "~/.gemini/GEMINI.md",
+   "skillsLink": "~/.gemini/config/skills",
    "approxDownloadMb": 114,
    "approxInstalledMb": 329,
    "commands": [

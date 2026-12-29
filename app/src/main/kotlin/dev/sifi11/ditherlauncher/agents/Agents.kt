@@ -54,7 +54,13 @@ class Agents(private val context: Context, private val linux: Linux, private val
 
     /** The slash commands [spec] has in [cwd]: the catalogue's at once, plus any the agent has since listed. */
     fun commands(spec: AgentSpec, cwd: String): List<SlashCommand> =
-        SlashCommands.merge(spec.commands, found["${spec.id}:$cwd"] ?: emptyList())
+        SlashCommands.merge(spec.commands, found["${spec.id}:$cwd"].orEmpty() + skillCommands())
+
+    /** The skills every agent has, as commands. */
+    var skillCommands: () -> List<SlashCommand> = { emptyList() }
+
+    /** Asks each agent for its commands again the next time they're needed: what it has may have changed. */
+    fun forgetCommands() = found.clear()
 
     /** Asks the agent which commands it has in [cwd], where a project may add its own. No model is called. */
     fun loadCommands(spec: AgentSpec, cwd: String) {
@@ -78,6 +84,9 @@ class Agents(private val context: Context, private val linux: Linux, private val
             }
         }
     }
+
+    /** Called when an agent was installed, updated or removed. */
+    var changed: () -> Unit = {}
 
     val installedAgents get() = catalog.filter { installed(it.id) }
 
@@ -125,6 +134,7 @@ class Agents(private val context: Context, private val linux: Linux, private val
                     work(spec, log)
                 }
                 status[id] = if (fs.which(spec.bin) != null) AgentStatus.Installed(versions()[id]) else AgentStatus.NotInstalled
+                changed()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 status[id] = AgentStatus.NotInstalled
                 throw e
