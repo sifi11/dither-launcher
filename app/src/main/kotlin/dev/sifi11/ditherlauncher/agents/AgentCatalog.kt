@@ -31,6 +31,8 @@ class AgentSpec(
     val env: Map<String, String>,
     val setup: String?,
     val instructionsFile: String?,
+    /** The agent's own skills folder, if it doesn't read the one all agents share and needs links there. */
+    val skillsLink: String?,
     val downloadMb: Int,
     val installedMb: Int,
     /** Which [AgentStream] reads the output when [streamArgs] are added; null when the agent only prints text. */
@@ -90,6 +92,7 @@ object AgentCatalog {
             env = o.optJSONObject("env")?.let { e -> e.keys().asSequence().associateWith { e.getString(it) } }.orEmpty(),
             setup = o.text("setup").ifEmpty { null },
             instructionsFile = o.text("instructionsFile").ifEmpty { null },
+            skillsLink = o.text("skillsLink").ifEmpty { null },
             downloadMb = o.optInt("approxDownloadMb"),
             installedMb = o.optInt("approxInstalledMb"),
             stream = o.text("stream").ifEmpty { null },

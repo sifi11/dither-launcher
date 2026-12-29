@@ -14,6 +14,12 @@ This is Ubuntu 24.04 running under proot inside an Android home-screen app, on t
   Linux display or a terminal with the screen off, `dither gui` and `dither term` wake them for a while.
 - Node.js 24 is in `/usr/local`; `npm install -g` installs to `~/.local`. Python 3 is installed.
 
+## Skills
+
+Skills live in `~/.agents/skills/<name>/SKILL.md`, shared by every agent here. To make one for the user, write that file with `name`
+(the folder's name) and `description` (when to use it) between `---` lines at the top; the launcher lists it and links it to agents that
+keep their own folder. Don't install skills from the internet unless the user asks: the launcher's Download page shows them what one says first.
+
 ## Talking to the phone: `dither`
 
 `dither` controls the launcher you live in. Run `dither help` for everything; the useful ones:

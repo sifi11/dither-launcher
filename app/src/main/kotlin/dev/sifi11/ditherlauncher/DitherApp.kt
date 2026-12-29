@@ -12,6 +12,7 @@ import dev.sifi11.ditherlauncher.agents.AgentSessions
 import dev.sifi11.ditherlauncher.agents.AgentTurns
 import dev.sifi11.ditherlauncher.agents.Agents
 import dev.sifi11.ditherlauncher.agents.Runs
+import dev.sifi11.ditherlauncher.agents.SlashCommand
 import dev.sifi11.ditherlauncher.agents.Usage
 import dev.sifi11.ditherlauncher.apps.AiApps
 import dev.sifi11.ditherlauncher.apps.AiCatalog
@@ -33,6 +34,9 @@ import dev.sifi11.ditherlauncher.linux.Freezer
 import dev.sifi11.ditherlauncher.linux.GuestUser
 import dev.sifi11.ditherlauncher.linux.Linux
 import dev.sifi11.ditherlauncher.linux.LinuxState
+import dev.sifi11.ditherlauncher.skills.SkillPrompt
+import dev.sifi11.ditherlauncher.skills.Skills
+import dev.sifi11.ditherlauncher.skills.SkillSources
 import dev.sifi11.ditherlauncher.terminal.Terminals
 import dev.sifi11.ditherlauncher.update.LanguagePacks
 import dev.sifi11.ditherlauncher.update.Updates
@@ -55,6 +59,8 @@ class DitherApp : Application() {
     lateinit var linux: Linux private set
     lateinit var agents: Agents private set
     lateinit var usage: Usage private set
+    lateinit var skills: Skills private set
+    val skillSources by lazy { SkillSources(File(cacheDir, "skills")) }
     lateinit var runs: Runs private set
     lateinit var apps: Apps private set
     /** The Home page. */
@@ -96,7 +102,13 @@ class DitherApp : Application() {
             // Many times a second, but never faster than a screen can show: each showing lays the whole answer out again.
             delay(if (saver.on) 250 else 60)
         }
-        runs = Runs(this, linux, agents, turns, settings, usage, scope)
+        skills = Skills(linux, agents, scope)
+        agents.skillCommands = { skills.all.map { SlashCommand(it.name, it.description.take(160), run = SlashCommand.How.Agent) } }
+        agents.changed = skills::refresh
+        runs = Runs(this, linux, agents, turns, settings, usage, scope) { spec, prompt ->
+            // An agent that can list its commands runs a skill's by itself.
+            SkillPrompt.expand(prompt, skills.all.map { it.name }, knows = spec.listCommands != null) { word -> spec.commands.any { it.named(word) } }
+        }
         apps = Apps(this, linux, scope)
         page = Page(settings) { widgets.forget(it) }
         widgets = Widgets(this, page)
@@ -136,6 +148,7 @@ class DitherApp : Application() {
                     refreshUsage()
                     store.refresh()
                     aiApps.refresh()
+                    skills.refresh()
                     apps.reloadLinux()
                     installPendingAgents()
                 }
@@ -148,6 +161,7 @@ class DitherApp : Application() {
                 // Anything that started while the launcher was in the background is kept alive from now on.
                 LinuxService.update(this@DitherApp)
                 agents.refresh()
+                skills.refresh()
                 refreshUsage()
                 apps.reloadLinux()
                 updates.resume()

@@ -106,6 +106,8 @@ class Runs(
     private val settings: Settings,
     private val usage: Usage,
     private val scope: CoroutineScope,
+    /** What an agent is sent for what was typed, which stays what's shown. */
+    private val phrase: (AgentSpec, String) -> String = { _, prompt -> prompt },
 ) {
     private val dir = File(context.filesDir, "runs").apply { mkdirs() }
     val all = mutableStateListOf<Run>()
@@ -212,7 +214,7 @@ class Runs(
     private fun turn(run: Run, prompt: String, resume: Boolean, auto: Boolean) {
         val spec = agents.spec(run.agentId) ?: return
         val ask = Ask(
-            if (resume) Ask.Kind.Reply else Ask.Kind.Start, prompt, run.id, run.dir, run.session, auto, run.options.toMap(), earlier = run.turns.toList(),
+            if (resume) Ask.Kind.Reply else Ask.Kind.Start, phrase(spec, prompt), run.id, run.dir, run.session, auto, run.options.toMap(), earlier = run.turns.toList(),
         )
         val started = Turn(prompt, "", System.currentTimeMillis())
         run.turns.add(started)

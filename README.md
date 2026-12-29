@@ -8,14 +8,14 @@
 
 <table>
 <tr>
-<td><img src="docs/images/home.png" alt="Agents page with a card made by an agent"></td>
-<td><img src="docs/images/agents.png" alt="Agents on the Download page"></td>
+<td><img src="docs/images/agents.png" alt="Agents page with a card made by an agent"></td>
+<td><img src="docs/images/download.png" alt="Agents on the Download page"></td>
 <td><img src="docs/images/task.png" alt="A task an agent is working on"></td>
 </tr>
 <tr>
 <td><img src="docs/images/terminal.png" alt="Ubuntu terminal"></td>
 <td><img src="docs/images/display.png" alt="A Linux GUI app on the Linux display"></td>
-<td><img src="docs/images/apps.png" alt="Android and Linux apps in one drawer"></td>
+<td><img src="docs/images/home.png" alt="Android and Linux apps in one drawer"></td>
 </tr>
 </table>
 
@@ -29,6 +29,7 @@ No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.gi
 |---|---|
 | **Agents** | Claude Code, Pi, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor CLI, Muse Code and Grok CLI, each one tap to install, update, sign in or remove. Pick a default, or tap the agent mark in the prompt bar to choose another. |
 | **AI apps** | T3 Code and Hermes, from *Download → AI*. Both have an Android app that suits a phone better, so the launcher recommends that first, and can install them in Ubuntu too. T3 Code opens in the phone's browser, and one tap links its Android app to the copy in Ubuntu; Hermes opens in a terminal. They don't take tasks from the prompt. See [docs/ai-apps.md](docs/ai-apps.md). |
+| **Skills** | Teach every agent how to do something: write a skill in *Download → Skills*, add one from GitHub or a file, or search [skills.sh](https://skills.sh). You see its instructions in full before it's installed, and again before an update. Type `/` and its name to use it, or leave it to the agent. They live in `~/.agents/skills`. See [docs/skills.md](docs/skills.md). |
 | **Tasks** | Every prompt becomes a task with its own folder in `~/tasks/`. One you haven't sent yet stays in its field while you do something else. Answers stream in, follow-up replies continue the same session, and a notification tells you when work finishes while you are elsewhere. Swipe a finished task to the right to delete it (either way in the full list), with a few seconds to undo. |
 | **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with two rows of extra keys (Esc, Tab, Ctrl, Alt, arrows that repeat while held, Home/End, PgUp/PgDn), Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. Terminals and Linux apps aren't paused when the screen goes off, unless Android's Battery Saver is on or you turn on *Settings → Linux → Pause while the screen is off*. Agent tasks, and agents running in a terminal, keep working while the rest is paused. |
 | **Linux apps** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) open like Android apps: each window gets its own task with the app's name and icon and its own card in Recents. Back leaves it open, swiping it away closes it, and it fills whatever space it's given. Tap to click, drag to scroll, hold to right-click, hold and drag to select or move things; or use trackpad mode. The app makes room for the on-screen keyboard in one step, without stuttering. Prefer one shared desktop? *Settings → Linux → Linux apps in their own windows* turns that off. |
@@ -68,7 +69,7 @@ Open **Download**, tap **Install**, then **Sign in**, or type `/login` (or `/log
 
 A task shows the agent's words, thoughts and tool use as they happen: token by token for Claude Code, step by step for Codex and OpenCode, and as plain text for the others. Tap a thought or a tool to open it.
 
-Type `/` in a task or the Agents page's prompt for the agent's slash commands, including your own Claude Code skills and project commands. `/btw` asks Claude Code or OpenCode something on the side, even while it works, without adding to the conversation. `/model` sets the model for the rest of the task. Commands that need the agent's own screen, marked with a terminal, open the conversation there.
+Type `/` in a task or the Agents page's prompt for the agent's slash commands, including your skills and Claude Code's project commands. `/btw` asks Claude Code or OpenCode something on the side, even while it works, without adding to the conversation. `/model` sets the model for the rest of the task. Commands that need the agent's own screen, marked with a terminal, open the conversation there.
 
 With *Act without asking* on (the default), tasks run each agent in its own no-prompts mode: the agent can edit files and run commands in Ubuntu without asking. Ubuntu cannot see the phone's own files. Turn it off to have agents answer without acting.
 

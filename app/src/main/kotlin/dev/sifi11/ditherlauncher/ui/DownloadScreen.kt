@@ -66,6 +66,7 @@ enum class DownloadTab(val label: String, val title: String, val about: String) 
     Agents("Agents", "Agents", "Coding agents that live in Ubuntu on this phone. One tap installs one."),
     Ai("AI", "AI apps", "AI programs with an interface of their own. They don't take tasks from the Agents page."),
     LinuxApps("Linux apps", "Linux apps", "Programs for the Linux display and the terminal. One tap installs one."),
+    Skills("Skills", "Skills", "Instructions that teach every agent how to do one kind of job."),
 }
 
 @Composable
@@ -103,6 +104,7 @@ fun DownloadScreen(app: DitherApp, navigator: Navigator) {
             }
             DownloadTab.Ai -> AiAppList(app)
             DownloadTab.LinuxApps -> LinuxApps(app)
+            DownloadTab.Skills -> SkillList(app)
         }
     }
     open?.let { spec -> AgentSheet(app, spec) { open = null } }
