@@ -9,7 +9,7 @@ Checked in the launcher itself (Android 14 x86_64 emulator), under proot, withou
 | App | Version | Android app | Install | Open | Remove |
 |---|---|---|---|---|---|
 | T3 Code | 0.1.18 | `com.t3tools.t3code` | about 30 s, 540 MB on disk | `t3 serve` in a terminal tab, then its page in the browser | `t3 uninstall --yes`; projects and threads stay |
-| Hermes | 1.1.2 | `ai.nousresearch.hermes.mobile` | HERMES_INSTALL | `hermes` in a terminal tab | `hermes uninstall --yes`, plus the tools and caches it leaves; settings, memory and chats stay |
+| Hermes | 1.1.2 | `ai.nousresearch.hermes.mobile` | 29 min on a heavily loaded emulator (10 min by itself with everything included), 3.7 GB on disk | `hermes` in a terminal tab | `hermes uninstall --yes`, plus the tools and caches it leaves; settings, memory and chats stay |
 
 ## T3 Code
 

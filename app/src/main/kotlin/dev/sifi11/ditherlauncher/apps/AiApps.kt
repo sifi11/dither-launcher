@@ -36,7 +36,8 @@ class AiApp(
     val install: String,
     val update: String,
     val uninstall: String,
-    val downloadMb: Int,
+    /** What it takes in Ubuntu once installed. */
+    val size: String,
     /** The Android app's package on Google Play. */
     val phonePackage: String,
     /** What the Android app needs before it's any use, for whoever is choosing. */

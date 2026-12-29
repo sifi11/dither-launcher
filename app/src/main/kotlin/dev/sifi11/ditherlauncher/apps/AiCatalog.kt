@@ -17,7 +17,7 @@ object AiCatalog {
             update = "t3 update --yes",
             // Projects and threads stay, as an agent's settings and sign-in do.
             uninstall = "t3 uninstall --yes",
-            downloadMb = 160,
+            size = "540 MB",
             phonePackage = "com.t3tools.t3code",
             phoneNote = "It's made for a phone's screen and tells you when an agent needs you. It's a remote control, though: " +
                 "it needs T3 Code running on a computer, or here in Ubuntu. To use it with this phone's agents, get both.",
@@ -38,7 +38,7 @@ object AiCatalog {
             update = "hermes update",
             // Its uninstaller keeps settings, memory and chats, but also gigabytes of tools it would download again.
             uninstall = "hermes uninstall --yes\nrm -rf ~/.hermes/installs ~/.hermes/tools ~/.hermes/cache ~/.hermes/runtime",
-            downloadMb = 800,
+            size = "3.7 GB",
             phonePackage = "ai.nousresearch.hermes.mobile",
             phoneNote = "It's made for a phone's screen and needs nothing installed here. It runs on Hermes Cloud, which asks you to pick a plan, " +
                 "or connects to a Hermes you run yourself.",

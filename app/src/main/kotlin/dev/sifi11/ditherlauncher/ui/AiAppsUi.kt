@@ -117,7 +117,7 @@ private fun AiAppSheet(app: DitherApp, ai: AiApp, onDismiss: () -> Unit) {
                         PillButton(if (status is PackageStatus.Failed) "Try again in Ubuntu" else "Install in Ubuntu", { app.aiApps.install(ai) }, style = PillStyle.Secondary, enabled = app.linux.ready)
                     }
                     Text(
-                        if (app.linux.ready) "Downloads about ${ai.downloadMb} MB into Ubuntu." else "Ubuntu has to be set up before it can be installed there.",
+                        if (app.linux.ready) "Takes about ${ai.size} in Ubuntu." else "Ubuntu has to be set up before it can be installed there.",
                         Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.small, color = colors.textTertiary,
                     )
                 }
