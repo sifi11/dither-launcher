@@ -83,6 +83,17 @@ private sealed interface SkillPane {
     data object Link : SkillPane
 }
 
+/** What's typed into [WriteSheet], kept when the sheet is swiped away. */
+private class Draft {
+    var name by mutableStateOf("")
+    var description by mutableStateOf("")
+    var instructions by mutableStateOf("")
+    /** The skill being edited as it was when this was started. */
+    var base: String? = null
+
+    val empty get() = (name + description + instructions).isBlank()
+}
+
 @Composable
 fun SkillList(app: DitherApp) {
     val context = LocalContext.current
@@ -90,6 +101,7 @@ fun SkillList(app: DitherApp) {
     var query by rememberSaveable { mutableStateOf("") }
     var pane by remember { mutableStateOf<SkillPane?>(null) }
     var results by remember { mutableStateOf<Result<List<Listed>>?>(null) }
+    val drafts = remember { HashMap<String?, Draft>() }
     val list = rememberLazyListState()
     val searching = query.trim().length >= 2
     LaunchedEffect(Unit) { app.skills.refresh() }
@@ -155,7 +167,7 @@ fun SkillList(app: DitherApp) {
     when (val open = pane) {
         is SkillPane.Installed -> app.skills.get(open.name)?.let { skill -> InstalledSheet(app, skill, { pane = it }) { if (pane == open) pane = null } } ?: run { pane = null }
         is SkillPane.Review -> ReviewSheet(app, open) { if (pane == open) pane = null }
-        is SkillPane.Write -> WriteSheet(app, open.editing) { if (pane == open) pane = null }
+        is SkillPane.Write -> WriteSheet(app, open.editing, drafts.getOrPut(open.editing) { Draft() }, { drafts.remove(open.editing) }) { if (pane == open) pane = null }
         SkillPane.Link -> LinkSheet({ pane = it }) { if (pane == open) pane = null }
         null -> {}
     }
@@ -301,28 +313,29 @@ private fun ReplaceDialog(app: DitherApp, name: String, onDismiss: () -> Unit, o
 }
 
 @Composable
-private fun WriteSheet(app: DitherApp, editing: String?, onDismiss: () -> Unit) {
-    var name by rememberSaveable(editing) { mutableStateOf(editing.orEmpty()) }
-    var description by rememberSaveable(editing) { mutableStateOf("") }
-    var instructions by rememberSaveable(editing) { mutableStateOf("") }
-    var filled by rememberSaveable(editing) { mutableStateOf(editing == null) }
-    var before by remember(editing) { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
+private fun WriteSheet(app: DitherApp, editing: String?, draft: Draft, forget: () -> Unit, onDismiss: () -> Unit) {
+    var filled by remember(draft) { mutableStateOf(editing == null) }
+    var before by remember(draft) { mutableStateOf<Map<String, ByteArray>>(emptyMap()) }
     var replacing by remember { mutableStateOf<SkillFiles?>(null) }
     var leaving by remember { mutableStateOf(false) }
-    LaunchedEffect(editing) {
+    LaunchedEffect(draft) {
         if (editing == null) return@LaunchedEffect
         before = app.skills.files(editing)
-        if (filled) return@LaunchedEffect
-        val text = app.skills.instructions(editing)
-        description = Frontmatter.parse(text)["description"].orEmpty()
-        instructions = Frontmatter.body(text)
+        val text = before[SkillFiles.MAIN]?.decodeToString().orEmpty()
+        // A draft from before the skill changed would undo that change.
+        if (draft.base != text) {
+            draft.base = text
+            draft.name = editing
+            draft.description = Frontmatter.parse(text)["description"].orEmpty()
+            draft.instructions = Frontmatter.body(text)
+        }
         filled = true
     }
     DitherSheet(onDismiss) { close ->
         fun save(skill: SkillFiles, replace: Boolean) {
             app.scope.launch {
                 attempt { app.skills.install(skill, replace) }
-                    .onSuccess { UiBus.send(UiEvent.Toast(if (editing == null) "Every agent has ${skill.name} now" else "Saved")); close {} }
+                    .onSuccess { forget(); UiBus.send(UiEvent.Toast(if (editing == null) "Every agent has ${skill.name} now" else "Saved")); close {} }
                     .onFailure { say(it, "Couldn't save it") }
             }
         }
@@ -330,24 +343,24 @@ private fun WriteSheet(app: DitherApp, editing: String?, onDismiss: () -> Unit) 
             Text(if (editing == null) "Write a skill" else "Edit $editing", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
             // Its name is its folder, and what people have learned to type.
             if (editing == null) {
-                Field("Name", name, { name = it }, "Weekly report")
-                SkillFiles.folderName(name)?.let { Note("You'll use it as /$it") }
+                Field("Name", draft.name, { draft.name = it }, "Weekly report")
+                SkillFiles.folderName(draft.name)?.let { Note("You'll use it as /$it") }
             }
-            Field("When to use it", description, { description = it }, "Use when I ask for my weekly report")
-            Field("What to do", instructions, { instructions = it }, "The steps, the tone, what to avoid…", minHeight = 180)
+            Field("When to use it", draft.description, { draft.description = it }, "Use when I ask for my weekly report")
+            Field("What to do", draft.instructions, { draft.instructions = it }, "The steps, the tone, what to avoid…", minHeight = 180)
             Row(Modifier.padding(16.dp, 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("Save", {
-                    runCatching { SkillFiles.written(name, description, instructions, before) }.onFailure { say(it, "Couldn't save it") }.onSuccess { skill ->
+                    runCatching { SkillFiles.written(draft.name, draft.description, draft.instructions, before) }.onFailure { say(it, "Couldn't save it") }.onSuccess { skill ->
                         if (editing == null && app.skills.get(skill.name) != null) replacing = skill else save(skill, replace = editing != null)
                     }
-                }, enabled = filled && (editing == null || before.isNotEmpty()) && SkillFiles.folderName(name) != null && description.isNotBlank() && instructions.isNotBlank())
-                PillButton("Cancel", { if (editing == null && (description + instructions).isNotBlank()) leaving = true else close {} }, style = PillStyle.Ghost)
+                }, enabled = filled && (editing == null || before.isNotEmpty()) && SkillFiles.folderName(draft.name) != null && draft.description.isNotBlank() && draft.instructions.isNotBlank())
+                PillButton("Cancel", { if (editing == null && !draft.empty) leaving = true else { forget(); close {} } }, style = PillStyle.Ghost)
             }
         }
         replacing?.let { skill -> ReplaceDialog(app, skill.name, { replacing = null }) { replacing = null; save(skill, replace = true) } }
         if (leaving) DitherDialog({ leaving = false }, "Discard this skill?", buttons = {
             PillButton("Keep writing", { leaving = false }, Modifier.weight(1f), style = PillStyle.Secondary)
-            PillButton("Discard", { leaving = false; close {} }, Modifier.weight(1f), style = PillStyle.Danger)
+            PillButton("Discard", { leaving = false; forget(); close {} }, Modifier.weight(1f), style = PillStyle.Danger)
         }) { Text("What you've written isn't saved.", style = Dither.type.body, color = Dither.colors.textSecondary) }
     }
 }
