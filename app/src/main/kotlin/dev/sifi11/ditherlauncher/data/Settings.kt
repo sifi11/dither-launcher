@@ -24,7 +24,7 @@ class Settings(context: Context) : PageStore {
     var dither by float("dither", 1f)
     var ditheredIcons by bool("ditheredIcons", false)
     var showClock by bool("showClock", true)
-    /** What the current agent's plan or API key has used, on the home screen. */
+    /** What the current agent's plan or API key has used, on the Agents page. */
     var showUsage by bool("showUsage", true)
 
     /** The agent new tasks go to, by catalog id. */
@@ -63,12 +63,12 @@ class Settings(context: Context) : PageStore {
     var dock by string("dock", "")
     var hidden by string("hidden", "")
 
-    /** The Apps page as the user arranged it. Empty until apps are added. Changed only through [dev.sifi11.ditherlauncher.apps.Page]. */
+    /** The Home page as the user arranged it. Empty until apps are added. Changed only through [dev.sifi11.ditherlauncher.apps.Page]. */
     override var page by string("page", "")
     override var pageColumns by int("pageColumns", 4)
     override var pageRows by int("pageRows", 5)
     var pageLabels by bool("pageLabels", true)
-    /** Shows the phone's wallpaper behind the Apps page, under this much of the theme's background. */
+    /** Shows the phone's wallpaper behind the Home page, under this much of the theme's background. */
     var wallpaper by bool("wallpaper", false)
     var wallpaperTint by float("wallpaperTint", 0.5f)
 

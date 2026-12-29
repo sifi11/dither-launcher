@@ -2,14 +2,14 @@
 
 <p align="center">
   An agent-first Android home screen with a real Ubuntu inside it.<br>
-  Ask an agent from the home screen, install agents in one tap, run Linux terminal and desktop apps.<br>
+  Ask an agent for anything, install agents in one tap, run Linux terminal and desktop apps.<br>
   Built on the <a href="https://github.com/sifi11/dither-design">Dither design system</a>.
 </p>
 
 <table>
 <tr>
-<td><img src="docs/images/home.png" alt="Home screen with a card made by an agent"></td>
-<td><img src="docs/images/agents.png" alt="Agent store"></td>
+<td><img src="docs/images/home.png" alt="Agents page with a card made by an agent"></td>
+<td><img src="docs/images/agents.png" alt="Agents on the Download page"></td>
 <td><img src="docs/images/task.png" alt="A task an agent is working on"></td>
 </tr>
 <tr>
@@ -21,22 +21,23 @@
 
 ## What it is
 
-Dither Launcher replaces your phone's home screen. It opens on your apps, and a swipe right is Home, a prompt: type what you want, and an agent does it inside a full **Ubuntu 24.04** that lives in the app, then reports back as a task you can follow, reply to, or open in a terminal. Agents can reach back out to the phone through the `dither` command: post notifications, open apps and links, put live cards on your home screen, and change the launcher's look.
+Dither Launcher replaces your phone's home screen. It opens on Home, with your apps, and a swipe right is Agents, a prompt: type what you want, and an agent does it inside a full **Ubuntu 24.04** that lives in the app, then reports back as a task you can follow, reply to, or open in a terminal. Agents can reach back out to the phone through the `dither` command: post notifications, open apps and links, put live cards on the Agents page, and change the launcher's look.
 
 No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.github.io/) from inside the launcher.
 
 | | |
 |---|---|
 | **Agents** | Claude Code, Pi, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor CLI, Muse Code and Grok CLI, each one tap to install, update, sign in or remove. Pick a default, or tap the agent mark in the prompt bar to choose another. |
+| **AI apps** | T3 Code and Hermes, from *Download → AI*. Both have an Android app that suits a phone better, so the launcher recommends that first, and can install them in Ubuntu too. T3 Code opens in the phone's browser, and one tap links its Android app to the copy in Ubuntu; Hermes opens in a terminal. They don't take tasks from the prompt. See [docs/ai-apps.md](docs/ai-apps.md). |
 | **Tasks** | Every prompt becomes a task with its own folder in `~/tasks/`. One you haven't sent yet stays in its field while you do something else. Answers stream in, follow-up replies continue the same session, and a notification tells you when work finishes while you are elsewhere. Swipe a finished task to the right to delete it (either way in the full list), with a few seconds to undo. |
 | **Terminal** | Tabs running `bash` as user `dither` (passwordless `sudo`), with two rows of extra keys (Esc, Tab, Ctrl, Alt, arrows that repeat while held, Home/End, PgUp/PgDn), Dither colour themes, and one-tap terminals for every installed agent. TUI apps (htop, vim, btop, mc…) open in their own tab. Terminals and Linux apps aren't paused when the screen goes off, unless Android's Battery Saver is on or you turn on *Settings → Linux → Pause while the screen is off*. Agent tasks, and agents running in a terminal, keep working while the rest is paused. |
 | **Linux apps** | GUI apps (Firefox, VS Code, GIMP, LibreOffice, Mousepad…) open like Android apps: each window gets its own task with the app's name and icon and its own card in Recents. Back leaves it open, swiping it away closes it, and it fills whatever space it's given. Tap to click, drag to scroll, hold to right-click, hold and drag to select or move things; or use trackpad mode. The app makes room for the on-screen keyboard in one step, without stuttering. Prefer one shared desktop? *Settings → Linux → Linux apps in their own windows* turns that off. |
 | **Battery Saver** | Follows Android's own Battery Saver; there's nothing to set in the launcher. While it's on, indicators hold still, apart from the marker on a working agent, which moves in slow steps; the launcher asks for a 60 Hz screen, streamed answers and terminals redraw less often, and Linux apps are asked not to animate. A Linux display started meanwhile runs at 30 fps. Linux pauses 15 seconds after the screen goes off and stays paused on the lock screen. Linux apps, downloads in them included, also pause a minute after you leave the launcher, unless an agent is working; terminals keep running. Battery Saver or not, a Linux display left empty for two minutes turns itself off. |
 | **Updates** | The launcher checks GitHub Releases, then downloads, verifies and installs a new version with one tap in *Settings → Updates and about*. It does the same for [Dither Island](https://github.com/sifi11/dither-island) and for Dither Keyboard, which has no internet access of its own. When you pick a language in the keyboard's settings, the launcher downloads that too. *Settings → Linux → Update Linux packages* runs `sudo apt full-upgrade` as you in a terminal. |
-| **Usage** | The home screen shows your agent's 5-hour and weekly limits with when they reset, or what you've spent on an API key. The Agents page shows the same for every agent you've installed and signed in to. Agents that count differently show what they have: GitHub Copilot by the month, Antigravity by model group, OpenCode and Pi in dollars. |
-| **Apps your way** | The Apps page starts empty, like a new home screen, and fills the screen without scrolling. Add apps with +, by holding an empty spot, or from an app's menu in the drawer. Hold an app to drag it to any cell, drop it on another to make a group, or take it to the side of the screen for another page. Pick 3 to 6 columns and 4 to 7 rows. Android widgets go on the same grid: add one from the same sheet, then hold it to move, resize or remove it. The phone's wallpaper can show behind the page, with as much of the theme's colour over it as you like. |
-| **Swipe between tabs** | The launcher opens on Apps, and the phone's Home button and Back return there. Swipe right for Home, with the prompt and cards, or left for Agents and the terminal, or tap the bar at the bottom, which is on all four and makes way for the keyboard. Scrolling, pinching and selecting text in the terminal still work as they did. |
-| **One drawer** | Swipe up from Home or Apps for every Android and Linux app from A to Z, also searchable from the home prompt. A small Linux app store installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
+| **Usage** | The Agents page shows your agent's 5-hour and weekly limits with when they reset, or what you've spent on an API key. The Download page shows the same for every agent you've installed and signed in to. Agents that count differently show what they have: GitHub Copilot by the month, Antigravity by model group, OpenCode and Pi in dollars. |
+| **Apps your way** | The Home page starts empty and fills the screen without scrolling. Add apps with +, by holding an empty spot, or from an app's menu in the drawer. Hold an app to drag it to any cell, drop it on another to make a group, or take it to the side of the screen for another page. Pick 3 to 6 columns and 4 to 7 rows. Android widgets go on the same grid: add one from the same sheet, then hold it to move, resize or remove it. The phone's wallpaper can show behind the page, with as much of the theme's colour over it as you like. |
+| **Swipe between tabs** | The launcher opens on Home, and the phone's Home button and Back return there. Swipe right for Agents, with the prompt and cards, or left for Download and the terminal, or tap the bar at the bottom, which is on all four and makes way for the keyboard. Scrolling, pinching and selecting text in the terminal still work as they did. |
+| **One drawer** | Swipe up from Home or Agents for every Android and Linux app from A to Z, also searchable from the prompt. *Download → Linux apps* installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
 | **Dither** | Fifteen palettes, quiet and bright, × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
 | **Dither Keyboard** | [Dither Keyboard](https://github.com/sifi11/dither-keyboard) wears the launcher's look and can change it. Select text in any app and tap *Ask Dither* on the keyboard to start a task here, then insert the answer without leaving the app. Only the keyboard you've chosen in Android's settings can do that. |
 | **Dither Island** | [Dither Island](https://github.com/sifi11/dither-island) wears the launcher's look and can change it, too. Its quick launch card can open the Linux apps in the drawer. Only Dither Island can see and open them this way. |
@@ -63,11 +64,11 @@ Requires Android 10 or newer, arm64 or x86_64.
 | Muse Code | Meta | native installer (`muse`) | Meta account in the browser |
 | Grok CLI | xAI | native installer | `grok login` or `XAI_API_KEY` |
 
-Open **Agents**, tap **Install**, then **Sign in**, or type `/login` (or `/login codex`) in the home prompt: the agent's login runs in a terminal and any browser step opens on the phone. A task that fails because its agent isn't signed in offers a **Sign in** button. API keys can instead go in *Settings → Agents → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
+Open **Download**, tap **Install**, then **Sign in**, or type `/login` (or `/login codex`) in the prompt: the agent's login runs in a terminal and any browser step opens on the phone. A task that fails because its agent isn't signed in offers a **Sign in** button. API keys can instead go in *Settings → Agents → Keys and environment*, which every agent and shell sees. The catalogue, with the exact commands, lives in [`agents.json`](app/src/main/assets/agents/agents.json) and is documented in [docs/agents.md](docs/agents.md).
 
 A task shows the agent's words, thoughts and tool use as they happen: token by token for Claude Code, step by step for Codex and OpenCode, and as plain text for the others. Tap a thought or a tool to open it.
 
-Type `/` in a task or the home prompt for the agent's slash commands, including your own Claude Code skills and project commands. `/btw` asks Claude Code or OpenCode something on the side, even while it works, without adding to the conversation. `/model` sets the model for the rest of the task. Commands that need the agent's own screen, marked with a terminal, open the conversation there.
+Type `/` in a task or the Agents page's prompt for the agent's slash commands, including your own Claude Code skills and project commands. `/btw` asks Claude Code or OpenCode something on the side, even while it works, without adding to the conversation. `/model` sets the model for the rest of the task. Commands that need the agent's own screen, marked with a terminal, open the conversation there.
 
 With *Act without asking* on (the default), tasks run each agent in its own no-prompts mode: the agent can edit files and run commands in Ubuntu without asking. Ubuntu cannot see the phone's own files. Turn it off to have agents answer without acting.
 

@@ -36,32 +36,32 @@ class TabsTest {
         // Not a trip: that would send the pager somewhere.
         assertEquals(0, navigator.visits)
         navigator.push(Route.Settings)
-        navigator.settle(Route.Agents)
+        navigator.settle(Route.Download)
         assertEquals(Route.Settings, navigator.current)
         assertTrue(navigator.back())
-        assertEquals(Route.Agents, navigator.current)
+        assertEquals(Route.Download, navigator.current)
     }
 
     @Test fun onlyTripsFromAboveTheTabsJump() {
         val navigator = Navigator()
-        navigator.tab(Route.Agents)
+        navigator.tab(Route.Download)
         assertFalse(navigator.jumped)
         navigator.push(Route.Settings)
-        navigator.tab(Route.Home)
+        navigator.tab(Route.Agents)
         assertTrue(navigator.jumped)
     }
 
     @Test fun opensOnAppsBetweenHomeAndTheRest() {
-        assertEquals(Route.Apps, Navigator().current)
-        assertEquals(listOf(Route.Home, Route.Apps, Route.Agents, Route.Terminal), tabs)
+        assertEquals(Route.Home, Navigator().current)
+        assertEquals(listOf(Route.Agents, Route.Home, Route.Download, Route.Terminal), tabs)
     }
 
     @Test fun backFromAnyTabLeadsToApps() {
-        for (tab in tabs - Route.Apps) {
+        for (tab in tabs - Route.Home) {
             val navigator = Navigator()
             navigator.tab(tab)
             assertTrue(navigator.back())
-            assertEquals(Route.Apps, navigator.current)
+            assertEquals(Route.Home, navigator.current)
             assertFalse(navigator.back())
         }
     }
@@ -71,6 +71,6 @@ class TabsTest {
         navigator.push(Route.Settings)
         navigator.push(Route.SettingsSection(Section.Linux))
         navigator.settings(Section.About)
-        assertEquals(listOf(Route.Apps, Route.Settings, Route.SettingsSection(Section.About)), navigator.stack.toList())
+        assertEquals(listOf(Route.Home, Route.Settings, Route.SettingsSection(Section.About)), navigator.stack.toList())
     }
 }

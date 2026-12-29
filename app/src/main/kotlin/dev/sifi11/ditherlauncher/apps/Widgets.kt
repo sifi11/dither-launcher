@@ -34,7 +34,7 @@ class WidgetChoice(val info: AppWidgetProviderInfo, val label: String, val app: 
 }
 
 /**
- * Other apps' widgets on the Apps page. Android gives each one an id, which the page keeps in its
+ * Other apps' widgets on the Home page. Android gives each one an id, which the page keeps in its
  * cells. This asks for the id, sees a new widget through permission and its own setup screen, and
  * hands the id back once nothing is left that could cancel it.
  */

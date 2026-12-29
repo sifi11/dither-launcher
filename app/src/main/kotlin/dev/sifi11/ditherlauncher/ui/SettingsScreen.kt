@@ -73,7 +73,7 @@ private val modes = listOf("Auto" to ThemeMode.SYSTEM, "Light" to ThemeMode.LIGH
 /** The big entries in Settings, each a page of its own. */
 enum class Section(val title: String) {
     Appearance("Appearance"),
-    HomeAndApps("Home and Apps"),
+    HomeAndAgents("Home and Agents"),
     Agents("Agents"),
     Linux("Linux"),
     About("Updates and about"),
@@ -97,7 +97,7 @@ private fun summary(app: DitherApp, section: Section): String {
     val s = app.settings
     return when (section) {
         Section.Appearance -> "${s.paletteValue.label} · ${modes.first { it.second == s.modeValue }.first}"
-        Section.HomeAndApps -> "${app.page.columns} × ${app.page.rows} apps" + if (s.wallpaper) " · Wallpaper" else ""
+        Section.HomeAndAgents -> "${app.page.columns} × ${app.page.rows} apps" + if (s.wallpaper) " · Wallpaper" else ""
         Section.Agents -> "${app.agents.installedAgents.size} installed" + if (s.autoApprove) " · Act without asking" else ""
         Section.Linux -> "Ubuntu · ${linuxStatus(app)}"
         Section.About -> {
@@ -134,7 +134,7 @@ private fun SettingsList(title: String, navigator: Navigator, large: Boolean = f
 fun SettingsSectionScreen(app: DitherApp, navigator: Navigator, section: Section) {
     when (section) {
         Section.Appearance -> AppearanceSettings(app, navigator)
-        Section.HomeAndApps -> HomeAndAppsSettings(app, navigator)
+        Section.HomeAndAgents -> HomeAndAgentsSettings(app, navigator)
         Section.Agents -> AgentSettings(app, navigator)
         Section.Linux -> LinuxSettings(app, navigator)
         Section.About -> AboutSettings(app, navigator)
@@ -163,11 +163,11 @@ private fun AppearanceSettings(app: DitherApp, navigator: Navigator) {
 }
 
 @Composable
-private fun HomeAndAppsSettings(app: DitherApp, navigator: Navigator) {
+private fun HomeAndAgentsSettings(app: DitherApp, navigator: Navigator) {
     val s = app.settings
     val context = LocalContext.current
-    SettingsList(Section.HomeAndApps.title, navigator) {
-        item { SectionHeader("Home") }
+    SettingsList(Section.HomeAndAgents.title, navigator) {
+        item { SectionHeader("Agents page") }
         item { Toggle("Clock", null, s.showClock) { s.showClock = it } }
         item {
             Toggle("Usage", "The agent's 5-hour and weekly limits, or what it has spent on an API key", s.showUsage) {
@@ -176,7 +176,7 @@ private fun HomeAndAppsSettings(app: DitherApp, navigator: Navigator) {
             }
         }
 
-        item { SectionHeader("Apps") }
+        item { SectionHeader("Home") }
         item { PageGridSettings(app) }
         item { WallpaperSettings(app) }
 
@@ -201,10 +201,10 @@ private fun AgentSettings(app: DitherApp, navigator: Navigator) {
             Toggle("Act without asking", "Tasks edit files and run commands in Ubuntu on their own. They can't reach the phone's own files.", s.autoApprove) { s.autoApprove = it }
         }
         item {
-            Toggle("Let agents control the launcher", "Through `dither`: open apps and links, notify, add home cards, change the theme", s.bridgeControl) { s.bridgeControl = it }
+            Toggle("Let agents control the launcher", "Through `dither`: open apps and links, notify, add cards, change the theme", s.bridgeControl) { s.bridgeControl = it }
         }
         item { ListRow("Keys and environment", supporting = "API keys and variables every agent and shell gets", onClick = { keys = true }) }
-        item { ListRow("Manage agents", supporting = "${app.agents.installedAgents.size} installed", onClick = { navigator.tab(Route.Agents) }) }
+        item { ListRow("Manage agents", supporting = "${app.agents.installedAgents.size} installed", onClick = { navigator.download(DownloadTab.Agents) }) }
     }
     if (keys) KeysSheet(app) { keys = false }
 }
@@ -347,13 +347,13 @@ private fun updateStatus(u: UpdateState) = when (u) {
 
 private fun formatSize(bytes: Long) = if (bytes <= 0) "unknown size" else "%.1f MB".format(bytes / 1048576.0)
 
-/** The wallpaper behind the Apps page: on or off, which one, and how much of the theme goes over it. */
+/** The wallpaper behind the Home page: on or off, which one, and how much of the theme goes over it. */
 @Composable
 fun WallpaperSettings(app: DitherApp) {
     val s = app.settings
     val context = LocalContext.current
     Column {
-        Toggle("Wallpaper on the Apps page", "Show the phone's wallpaper behind your apps and widgets", s.wallpaper) { s.wallpaper = it }
+        Toggle("Wallpaper on Home", "Show the phone's wallpaper behind your apps and widgets", s.wallpaper) { s.wallpaper = it }
         ListRow("Choose wallpaper", supporting = "Photos, live wallpapers and whatever else your phone offers", onClick = {
             runCatching { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Choose wallpaper")) }
                 .onSuccess { s.wallpaper = true }

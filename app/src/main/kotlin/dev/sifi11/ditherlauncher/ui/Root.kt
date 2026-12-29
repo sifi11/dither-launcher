@@ -20,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,9 +46,9 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 sealed interface Route {
-    data object Home : Route
-    data object Apps : Route
     data object Agents : Route
+    data object Home : Route
+    data object Download : Route
     data object Terminal : Route
     data object Display : Route
     data object Settings : Route
@@ -56,14 +57,23 @@ sealed interface Route {
     data class Task(val id: String) : Route
 }
 
-/** Where the launcher opens, and where Home on the phone and Back lead: the Apps page, between Home and the rest. */
-val StartPage: Route = Route.Apps
+/** Where the launcher opens, and where Home on the phone and Back lead: Home, between Agents and the rest. */
+val StartPage: Route = Route.Home
 
 /** Where the launcher is. The first entry is always a tab; screens stack above it. */
 class Navigator {
     val stack = mutableStateListOf(StartPage)
     val current get() = stack.last()
     val tab get() = stack.first()
+
+    /** What the Download page shows. */
+    var downloads by mutableStateOf(DownloadTab.Agents)
+
+    /** Goes to one part of the Download page. */
+    fun download(what: DownloadTab) {
+        downloads = what
+        tab(Route.Download)
+    }
 
     /** Counts trips to a tab, so pressing Home while already there can still put the drawer away. */
     var visits by mutableIntStateOf(0)
@@ -129,7 +139,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
                         navigator.tab(Route.Terminal)
                     }
                     UiEvent.ShowDisplay -> navigator.push(Route.Display)
-                    UiEvent.ShowHome -> navigator.tab(Route.Home)
+                    UiEvent.ShowHome -> navigator.tab(Route.Agents)
                 }
             }
         }
@@ -151,7 +161,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
         val pager = rememberTabPager(navigator)
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-        // The Apps page lets the wallpaper through. Everything else keeps a solid background.
+        // Home lets the wallpaper through. Everything else keeps a solid background.
         val reveal by animateFloatAsState(if (settings.wallpaper && onTabs) 1f else 0f, tween(160), label = "wallpaper")
         val bg = Dither.colors.bg
         val tint = settings.wallpaperTint.coerceIn(0f, 1f)
@@ -159,7 +169,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
         OverlayScaffold(
             Modifier.fillMaxSize().drawBehind {
                 // Fades with the swipe. The position is only read while drawing, so moving the tabs recomposes nothing here.
-                val near = (1f - abs(pager.position - tabs.indexOf(Route.Apps))).coerceAtLeast(0f)
+                val near = (1f - abs(pager.position - tabs.indexOf(Route.Home))).coerceAtLeast(0f)
                 drawRect(bg, alpha = 1f - (1f - tint) * near * reveal)
             },
             foreground = { blocked ->
@@ -169,13 +179,13 @@ fun Root(app: DitherApp, navigator: Navigator) {
                     ToastHost(toasts, Modifier.padding(bottom = 8.dp))
                     if (nav) Box(
                         // Fades as the drawer comes up, and is itself a place to pull it up from.
-                        Modifier.graphicsLayer { alpha = 1f - drawer.progress }.then(if (route == Route.Home || route == Route.Apps) Modifier.pullsUp(drawer) else Modifier),
+                        Modifier.graphicsLayer { alpha = 1f - drawer.progress }.then(if (route == Route.Agents || route == Route.Home) Modifier.pullsUp(drawer) else Modifier),
                     ) {
                         FloatingNav(
                             listOf(
-                                NavDestination("Home", Glyphs.Home),
-                                NavDestination("Apps", Glyphs.Apps),
                                 NavDestination("Agents", Glyphs.Agent),
+                                NavDestination("Home", Glyphs.Home),
+                                NavDestination("Download", Glyphs.Download),
                                 NavDestination("Terminal", Glyphs.Terminal),
                             ),
                             pager.targetPage,
@@ -198,7 +208,7 @@ fun Root(app: DitherApp, navigator: Navigator) {
             ) { shown ->
                 Box(Modifier.fillMaxSize()) {
                     when (shown) {
-                        Route.Home, Route.Apps, Route.Agents, Route.Terminal -> Tabs(app, navigator, drawer, pager)
+                        Route.Agents, Route.Home, Route.Download, Route.Terminal -> Tabs(app, navigator, drawer, pager)
                         Route.Display -> DisplayScreen(app, navigator)
                         Route.Settings -> SettingsScreen(app, navigator)
                         is Route.SettingsSection -> SettingsSectionScreen(app, navigator, shown.section)

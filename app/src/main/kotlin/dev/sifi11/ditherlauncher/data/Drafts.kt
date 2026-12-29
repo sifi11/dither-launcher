@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import kotlin.reflect.KProperty
 
 /**
- * Prompts typed but not sent yet: one for the home screen and one for each task. They live here rather
+ * Prompts typed but not sent yet: one for the Agents page and one for each task. They live here rather
  * than in the screens, which forget everything once another one is shown, and are written to disk so
  * they also outlast the launcher's process.
  */

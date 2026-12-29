@@ -184,8 +184,12 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
     fun snapStatus(name: String): PackageStatus = status[snapKey(name)]?.takeIf { it !is PackageStatus.Absent }
         ?: if (snapInstalled(name)) PackageStatus.Installed else PackageStatus.Absent
 
+    /** Runs a script that installs something for the dither user rather than for all of Ubuntu, in the same queue. */
+    fun runAsUser(id: String, name: String, script: String, removing: Boolean = false) =
+        run(id, name, "export PATH=\"\$HOME/.local/bin:\$PATH\"\n${script.trimIndent()}", retryAfterUpdate = false, removing = removing, user = GuestUser.Dither)
+
     /** With [announce], says how it went in a toast, for a job started from somewhere that shows no status. */
-    private fun run(id: String, name: String, script: String, retryAfterUpdate: Boolean = true, removing: Boolean = false, announce: Boolean = false) {
+    private fun run(id: String, name: String, script: String, retryAfterUpdate: Boolean = true, removing: Boolean = false, announce: Boolean = false, user: GuestUser = GuestUser.Root) {
         if (status[id] is PackageStatus.Working) return
         status[id] = PackageStatus.Working("Waiting for the last install to finish")
         scope.launch(Dispatchers.IO) {
@@ -197,7 +201,7 @@ class LinuxStore(private val linux: Linux, private val apps: Apps, private val s
                     val retry = if (retryAfterUpdate) " || { apt-get update && $script; }" else ""
                     val result = linux.guest.shell(
                         "set -e\nexport DEBIAN_FRONTEND=noninteractive PATH=/snap/bin:\$PATH\n$script$retry",
-                        GuestUser.Root, "/root",
+                        user, user.home,
                     ) { text ->
                         log.append(text)
                         status[id] = PackageStatus.Working(plainText(log.takeLast(3000).toString()))

@@ -1,506 +1,732 @@
 package dev.sifi11.ditherlauncher.ui
 
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
-import android.os.PowerManager
+import android.app.Activity
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.viewinterop.AndroidView
 import design.dither.components.CircleIconButton
-import design.dither.components.CircleSize
-import design.dither.components.CircleStyle
 import design.dither.components.DitherChip
 import design.dither.components.DitherSheet
 import design.dither.components.DitherSwitch
+import design.dither.components.DitherTextField
 import design.dither.components.ListRow
-import design.dither.components.Overline
+import design.dither.components.MenuItem
 import design.dither.components.PillButton
 import design.dither.components.PillStyle
-import design.dither.components.SectionHeader
-import design.dither.components.appear
-import design.dither.components.rememberAppearance
+import design.dither.components.PopupMenu
 import design.dither.components.tappable
-import design.dither.dither.DitherBackdrop
-import design.dither.dither.DitherProgressBar
-import design.dither.dither.ditherScrollEdges
-import design.dither.dither.rememberSyntheticArt
 import design.dither.theme.Dither
 import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
-import dev.sifi11.ditherlauncher.agents.AgentSessions
-import dev.sifi11.ditherlauncher.agents.Run
 import dev.sifi11.ditherlauncher.apps.AppEntry
-import dev.sifi11.ditherlauncher.home.Card
-import dev.sifi11.ditherlauncher.linux.LinuxState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import dev.sifi11.ditherlauncher.apps.AppGroup
+import dev.sifi11.ditherlauncher.apps.AppWidget
+import dev.sifi11.ditherlauncher.apps.Page
+import dev.sifi11.ditherlauncher.apps.WidgetChoice
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
-private val suggestions = listOf(
-    "Make a small website about my day and open it",
-    "Put a card on my home screen with a tip for using Linux",
-    "Install htop and tell me what's using the most memory",
-    "Write a Python script that renames photos by date",
+/**
+ * Something picked up off the page: the cell it came from, what it is, and where the finger is.
+ * A widget is held by any of its cells, [column] and [row] from its first.
+ */
+private data class Held(
+    val from: Int, val cell: String, val start: Offset, val at: Offset, val moved: Boolean = false, val column: Int = 0, val row: Int = 0,
 )
 
-@Composable
-fun HomeScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
-    val colors = Dither.colors
-    val linuxState by app.linux.state.collectAsState()
-    var prompt by app.drafts.home
-    var picker by remember { mutableStateOf(false) }
-    var usage by remember { mutableStateOf(false) }
-    val list = rememberLazyListState()
-    val appearance = rememberAppearance()
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+/** Where a drop would land, whether it would make or join a group there, and the widget it would put there. */
+private data class Drop(val cell: Int, val group: Boolean, val widget: AppWidget? = null)
 
-    fun send(text: String) {
-        val t = text.trim()
-        if (t.isEmpty()) return
-        if (t.startsWith("$")) {
-            val script = t.removePrefix("$").trim()
-            app.terminals.showScript(script, script.take(24))
-            prompt = ""
-            return
+/** Waits for a finger to stay put for a long press. Unlike Compose's own, a widget that takes the touch doesn't end it. */
+private suspend fun AwaitPointerEventScope.awaitHold(down: PointerInputChange): Offset? {
+    var at = down.position
+    val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null || !change.pressed || event.changes.size > 1) break
+            at = change.position
+            if ((at - down.position).getDistance() > viewConfiguration.touchSlop) break
         }
-        when (app.sessions.slash(t)) {
-            AgentSessions.Slash.Handled -> {
-                prompt = ""
-                return
-            }
-            AgentSessions.Slash.Refused -> return
-            AgentSessions.Slash.ForAgent -> {}
-        }
-        val agent = app.sessions.current?.id
-        if (agent == null) {
-            UiBus.send(UiEvent.Toast(if (app.linux.ready) "Install an agent first" else "Ubuntu is still setting up"))
-            navigator.tab(Route.Agents)
-            return
-        }
-        app.settings.defaultAgent = agent
-        val run = app.runs.start(agent, t)
-        prompt = ""
-        navigator.push(Route.Task(run.id))
+        true
     }
-
-    val dockArea = with(LocalDensity.current) { 220.dp.toPx() }
-    var height by remember { mutableIntStateOf(0) }
-    // A prompt left unsent mustn't keep the dock and drawer away: only typing, or the slash menu, does.
-    val typing = imeVisible || prompt.startsWith("/")
-    // A swipe up opens the drawer, except where it would scroll tasks and cards that don't fit, or while typing.
-    val pull = Modifier.onSizeChanged { height = it.height }
-        .pullsUp(drawer) { at -> !typing && (!list.canScrollForward || at.y > height - dockArea) }
-    Box(Modifier.fillMaxSize().then(pull)) {
-        Box(Modifier.fillMaxWidth().height(340.dp)) {
-            DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = rememberDrift())
-        }
-        LazyColumn(
-            Modifier.fillMaxSize().ditherScrollEdges(list),
-            list,
-            contentPadding = PaddingValues(bottom = 220.dp),
-        ) {
-            item(key = "header") { Header(app, navigator) { usage = true } }
-            if (linuxState != LinuxState.Ready) item(key = "linux") { LinuxCard(app, linuxState) }
-            val active = app.runs.active
-            if (active.isNotEmpty()) {
-                item(key = "working") { SectionHeader("Working", count = active.size.toString()) }
-                items(active, key = { "a-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
-            }
-            if (app.cards.all.isNotEmpty()) {
-                item(key = "cards") { SectionHeader("From your agents") }
-                items(app.cards.all, key = { "c-${it.id}" }) { card -> CardView(app, card, Modifier.appear(appearance, card.id)) }
-            }
-            val recent = app.runs.all.filter { !it.running }.take(4)
-            if (recent.isNotEmpty()) {
-                item(key = "recent") {
-                    SectionHeader("Recent tasks", actionLabel = if (app.runs.all.size > 4) "See all" else null, onAction = { navigator.push(Route.Tasks) })
-                }
-                items(recent, key = { "r-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
-            }
-            if (app.runs.all.isEmpty() && app.cards.all.isEmpty() && linuxState == LinuxState.Ready) {
-                item(key = "ideas") {
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Overline("Try asking")
-                        Spacer(Modifier.height(8.dp))
-                        suggestions.forEach { s ->
-                            Text(
-                                s,
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tappable({ prompt = s }).padding(vertical = 10.dp, horizontal = 4.dp),
-                                style = Dither.type.body,
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()
-                .padding(bottom = if (imeVisible) 8.dp else NavSpace),
-        ) {
-            if (prompt.isBlank() || !typing) Dock(app)
-            if (prompt.startsWith("/")) SlashMenu(app, app.sessions.current, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
-            else Matches(app, prompt) { prompt = "" }
-            Composer(app, prompt, { prompt = it }, onPick = { picker = true }, onSend = { send(prompt) })
-        }
-    }
-
-    if (picker) AgentPicker(app, navigator, prompt, onSent = { prompt = "" }) { picker = false }
-    if (usage) UsageSheet(app) { usage = false }
+    return if (ended == null) at else null
 }
 
 /**
- * Whether the backdrop drifts: for a little while each time the home screen comes forward, then it
- * rests. Drifting redraws it some 20 times a second, which adds up on the screen a phone is left on.
+ * The page you lay out yourself, empty until you add to it. Like any launcher's home screen it
+ * doesn't scroll: the grid fills the screen, and what doesn't fit goes on another page to the side.
+ * Hold an empty cell to add an app there. Hold an app to drag it to any cell or onto another app to
+ * group them, or let go without moving for its menu. Widgets work the same way. Everything from A to Z is in the drawer, a swipe up.
  */
 @Composable
-private fun rememberDrift(): Boolean {
-    val owner = LocalLifecycleOwner.current
-    val power = LocalContext.current.getSystemService(PowerManager::class.java)
-    var drifting by remember { mutableStateOf(false) }
-    LaunchedEffect(owner) {
-        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (power.isPowerSaveMode) return@repeatOnLifecycle
-            drifting = true
-            try {
-                delay(DRIFT_MILLIS)
-            } finally {
-                drifting = false
-            }
-        }
-    }
-    return drifting
-}
-
-private const val DRIFT_MILLIS = 10_000L
-
-@Composable
-private fun Header(app: DitherApp, navigator: Navigator, onUsage: () -> Unit) {
-    val colors = Dither.colors
-    val owner = LocalLifecycleOwner.current
-    val now by produceState(System.currentTimeMillis(), owner) {
-        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                value = System.currentTimeMillis()
-                delay(60_000 - value % 60_000)
-            }
-        }
-    }
+fun HomeScreen(app: DitherApp, drawer: DrawerState) {
+    val columns = app.page.columns
+    val rows = app.page.rows
+    val size = columns * rows
+    // Derived, so dragging an app doesn't read the page again with each move of the finger.
+    val cells by remember { derivedStateOf { app.page.cells } }
+    // An app that's gone keeps its cell, in case it comes back, but shows nothing there.
+    val screens by remember { derivedStateOf { app.page.screens { app.apps.find(it) != null } } }
+    var held by remember { mutableStateOf<Held?>(null) }
+    val dragging by remember { derivedStateOf { held?.moved == true } }
+    var menu by remember { mutableStateOf<Int?>(null) }
+    // The cell apps are being added to, and the group that's open, by its cell.
+    var adding by remember { mutableStateOf<Int?>(null) }
+    var open by remember { mutableStateOf<Int?>(null) }
+    var layout by remember { mutableStateOf(false) }
+    // The cell a widget is being added to, and the id of the one being resized.
+    var addingWidget by remember { mutableStateOf<Int?>(null) }
+    var resizing by remember { mutableStateOf<Int?>(null) }
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val battery = remember(now) {
-        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let {
-            val level = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-            if (level >= 0) "$level%" else null
+    // An empty page at the end, there only once something has been dragged past the last one.
+    var spare by remember { mutableStateOf(false) }
+    val pages = screens + if (spare) 1 else 0
+    val pager = rememberPagerState { pages }
+    val first = pager.currentPage * size
+
+    fun drop(h: Held): Drop? {
+        if (!h.moved || area == IntSize.Zero) return null
+        val x = h.at.x / area.width * columns
+        val y = h.at.y / area.height * rows
+        if (x < 0 || y < 0 || x >= columns || y >= rows) return null
+        val cell = pager.currentPage * size + y.toInt() * columns + x.toInt()
+        AppWidget.of(h.cell)?.let { widget ->
+            val corner = pager.currentPage * size + (y.toInt() - h.row).coerceAtLeast(0) * columns + (x.toInt() - h.column).coerceAtLeast(0)
+            return app.page.landing(widget, corner)?.let { Drop(it, false, widget) }
+        }
+        // Widgets stay where they are when an app is dropped on them.
+        if (AppWidget.idOf(cells.getOrNull(cell).orEmpty()) != null) return null
+        // The middle of an app groups, its edges swap.
+        val middle = x % 1f in 0.22f..0.78f && y % 1f in 0.15f..0.85f
+        // An app that's gone keeps its cell but isn't there to be grouped with.
+        val shown = app.page.apps(cell).any { app.apps.find(it) != null }
+        return Drop(cell, middle && shown && app.page.canGroup(h.from, cell))
+    }
+
+    fun release(h: Held) {
+        val to = drop(h) ?: return
+        // The page may have changed under the finger, if an app was just removed.
+        if (app.page.cells.getOrNull(h.from) != h.cell) return
+        when {
+            to.widget != null -> app.page.setWidget(to.widget, to.cell)
+            to.group -> app.page.group(h.from, to.cell, groupName(app, context, app.page.apps(to.cell) + h.cell))
+            else -> app.page.move(h.from, to.cell)
+        }
+        app.page.tidy()
+    }
+
+    val grid = rememberUpdatedState(columns)
+    val target by remember(columns, rows) { derivedStateOf { held?.let { drop(it) } } }
+    val drops by rememberUpdatedState<(Held) -> Unit>(::release)
+    val cellAt by rememberUpdatedState<(Offset) -> Int> { at ->
+        val column = (at.x / area.width * columns).toInt().coerceIn(0, columns - 1)
+        val row = (at.y / area.height * rows).toInt().coerceIn(0, rows - 1)
+        pager.currentPage * size + row * columns + column
+    }
+
+    // A widget with a list in it keeps upward swipes for scrolling. Anywhere else they pull the drawer up.
+    val pulls by rememberUpdatedState<(Offset) -> Boolean> { at -> AppWidget.idOf(cells.getOrNull(cellAt(at)).orEmpty())?.let { !app.widgets.scrolls(it) } ?: true }
+
+    // Holding something at the side turns the page, and goes on turning while it stays there.
+    val edge = with(density) { 28.dp.toPx() }
+    val turn by remember { derivedStateOf { held?.takeIf { it.moved }?.let { if (it.at.x < edge) -1 else if (it.at.x > area.width - edge) 1 else 0 } ?: 0 } }
+    LaunchedEffect(turn) {
+        while (turn != 0) {
+            delay(500)
+            val to = pager.currentPage + turn
+            if (to == pager.pageCount && !spare && held?.let { app.page.wantsScreen(it.from) { key -> app.apps.find(key) != null } } == true) {
+                spare = true
+                // The pager has it from the next composition.
+                snapshotFlow { pager.pageCount }.first { it > to }
+            }
+            if (to in 0 until pager.pageCount) {
+                pager.animateScrollToPage(to)
+                if (turn < 0) spare = false
+            }
         }
     }
-    Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Overline(listOfNotNull(SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)), battery).joinToString("  ·  "), Modifier.weight(1f))
-            CircleIconButton(Icons.Rounded.Settings, "Settings", { navigator.push(Route.Settings) })
-        }
-        if (app.settings.showClock) {
-            Text(
-                SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now)),
-                style = Dither.type.monoLarge.copy(fontSize = Dither.type.monoLarge.fontSize * 1.5f, lineHeight = Dither.type.monoLarge.lineHeight * 1.5f),
-                color = colors.text,
-            )
-        }
-        val working = app.runs.active.size
-        val installed = app.agents.installedAgents.size
-        Text(
-            when {
-                working > 0 -> "$working agent${if (working > 1) "s" else ""} working"
-                installed == 0 && app.linux.ready -> "No agents yet. Install one from Agents."
-                installed > 0 -> "$installed agent${if (installed > 1) "s" else ""} ready"
-                else -> "Setting up Ubuntu"
-            },
-            style = Dither.type.small,
-            color = colors.textSecondary,
-        )
-        if (app.settings.showUsage) HomeUsage(app, onUsage)
+
+    // Removing the last thing on a page takes the page away too. Not while anything open still refers to a cell by its place.
+    val idle by remember { derivedStateOf { held == null && menu == null && adding == null && open == null && addingWidget == null && resizing == null && !layout } }
+    LaunchedEffect(idle, cells, size) {
+        if (idle) app.page.tidy()
     }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Home", Modifier.weight(1f), style = Dither.type.display, color = Dither.colors.text)
+            CircleIconButton(Icons.Rounded.Search, "All apps, A to Z", { drawer.open() })
+            CircleIconButton(Icons.Rounded.Add, "Add apps to this page", { adding = first })
+            CircleIconButton(Icons.Rounded.Settings, "Page layout", { layout = true })
+        }
+        // Padding outside the touch area, so touches and cells are measured from the same corner.
+        Box(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp).onSizeChanged { area = it }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val press = awaitHold(down) ?: return@awaitEachGesture
+                        val under = cellAt(press)
+                        val from = app.page.start(under)
+                        val cell = app.page.cells.getOrNull(from).orEmpty()
+                        if (cell.isNotEmpty() && AppGroup.of(cell) == null && AppWidget.of(cell) == null && app.apps.find(cell) == null) return@awaitEachGesture
+                        val across = grid.value
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        held = Held(from, cell, press, press, column = under % across - from % across, row = under / across - from / across)
+                        try {
+                            while (true) {
+                                // Ahead of the pager's own swipes and the icon's tap, which get nothing from here on.
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val h = held ?: break
+                                // An empty cell can be held but not dragged.
+                                val moved = cell.isNotEmpty() && (h.moved || (change.position - h.start).getDistance() > viewConfiguration.touchSlop)
+                                held = h.copy(at = change.position, moved = moved)
+                                event.changes.forEach { it.consume() }
+                                if (change.pressed) continue
+                                // Acted on at release, so nothing opens under a finger that's still down.
+                                when {
+                                    moved -> held?.let { drops(it) }
+                                    cell.isEmpty() -> adding = from
+                                    else -> menu = from
+                                }
+                                break
+                            }
+                        } finally {
+                            held = null
+                            spare = false
+                            // Letting go can stop a page halfway through turning.
+                            scope.launch { pager.animateScrollToPage(pager.currentPage) }
+                        }
+                    }
+                }
+                // Within the hold, so a drag upwards moves the app rather than the drawer.
+                .pullsUp(drawer) { pulls(it) },
+        ) {
+            HorizontalPager(pager, Modifier.fillMaxSize()) { page -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                val cellWidth = maxWidth / columns
+                val cellHeight = maxHeight / rows
+                fun spot(at: Int, widget: AppWidget) = Modifier.offset(cellWidth * (at % columns), cellHeight * (at % size / columns))
+                    .size(cellWidth * widget.columns.coerceAtMost(columns), cellHeight * widget.rows.coerceAtMost(rows)).padding(2.dp)
+                Column(Modifier.fillMaxSize()) {
+                    repeat(rows) { row ->
+                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                            repeat(columns) { column ->
+                                val index = page * size + row * columns + column
+                                Cell(
+                                    app, cells.getOrNull(index).orEmpty(), Modifier.weight(1f).fillMaxHeight(),
+                                    target = target?.takeIf { it.cell == index && it.widget == null },
+                                    lifted = dragging && held?.from == index,
+                                    menu = menu == index,
+                                    onMenu = { menu = index },
+                                    onDismiss = { menu = null },
+                                    items = { pageMenu(app, index) { open = index } },
+                                    onOpenGroup = { open = index },
+                                )
+                            }
+                        }
+                    }
+                }
+                for (index in page * size until (page + 1) * size) {
+                    val widget = AppWidget.of(cells.getOrNull(index).orEmpty()) ?: continue
+                    key(widget.id) {
+                        WidgetCell(
+                            app, widget, spot(index, widget), lifted = dragging && held?.from == index, menu = menu == index,
+                            onMenu = { menu = index }, onDismiss = { menu = null }, items = { widgetMenu(app, context, widget) { resizing = widget.id } },
+                        )
+                    }
+                }
+                target?.takeIf { it.cell / size == page }?.let { to ->
+                    to.widget?.let { Box(spot(to.cell, it).background(Dither.colors.accentWash, WidgetShape).border(1.dp, Dither.colors.accent, WidgetShape)) }
+                }
+            } }
+            held?.takeIf { it.moved }?.let { h ->
+                val widget = AppWidget.of(h.cell)
+                if (widget != null) {
+                    val wide = area.width / columns
+                    val tall = area.height / rows
+                    Box(
+                        Modifier.offset { IntOffset((h.at.x - (h.column + 0.5f) * wide).roundToInt(), (h.at.y - (h.row + 0.5f) * tall).roundToInt()) }
+                            .size(with(density) { (wide * widget.columns).toDp() }, with(density) { (tall * widget.rows).toDp() }).padding(6.dp)
+                            .alpha(0.85f).background(Dither.colors.raised, WidgetShape).border(1.dp, Dither.colors.hairlineStrong, WidgetShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(widgetName(app, context, widget.id), Modifier.padding(8.dp), style = Dither.type.small, color = Dither.colors.text, textAlign = TextAlign.Center) }
+                } else {
+                    val half = with(density) { 30.dp.toPx() }
+                    CellIcon(app, h.cell, 60.dp, Modifier.offset { IntOffset((h.at.x - half).roundToInt(), (h.at.y - half).roundToInt()) })
+                }
+            }
+            if (cells.all { it.isEmpty() }) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Nothing here yet", style = Dither.type.bodyStrong, color = Dither.colors.text)
+                    Text("Add the apps and widgets you want, or hold any empty spot.", style = Dither.type.small, color = Dither.colors.textSecondary)
+                    Spacer(Modifier.height(12.dp))
+                    PillButton("Add apps", { adding = first }, icon = Icons.Rounded.Add)
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = NavClearance).height(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (pages > 1) repeat(pages) { page ->
+                Box(Modifier.size(6.dp).clip(CircleShape).background(if (page == pager.currentPage) Dither.colors.accent else Dither.colors.hairlineStrong))
+            }
+        }
+    }
+    adding?.let { cell ->
+        PickAppsSheet(
+            app, "Apps on this page", { app.page.contains(it) },
+            { key, on -> if (on) app.page.put(key, cell) else app.page.remove(key) },
+            onWidgets = { addingWidget = cell },
+        ) { adding = null }
+    }
+    val cellWidth = area.width / columns.toFloat()
+    val cellHeight = area.height / rows.toFloat()
+    addingWidget?.let { cell ->
+        PickWidgetSheet(app, { app.widgets.span(it, cellWidth, cellHeight).let { (w, h) -> w.coerceAtMost(columns) to h.coerceAtMost(rows) } }, { info, (w, h) ->
+            (context as? Activity)?.let { activity ->
+                app.widgets.add(activity, info) { id ->
+                    // The grid may have been changed while the widget was being set up.
+                    app.page.addWidget(AppWidget(id, w, h), cell)
+                }
+            }
+        }) { addingWidget = null }
+    }
+    resizing?.let { id -> ResizeSheet(app, id, columns, rows, cellWidth, cellHeight) { resizing = null } }
+    open?.let { at -> GroupSheet(app, at) { open = null } }
+    if (layout) PageLayoutSheet(app) { layout = false }
 }
 
-@Composable
-private fun LinuxCard(app: DitherApp, state: LinuxState) {
-    val colors = Dither.colors
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(colors.raised).border(1.dp, colors.hairline, RoundedCornerShape(22.dp)).padding(16.dp),
-    ) {
-        when (state) {
-            is LinuxState.Working -> {
-                Text(state.step, style = Dither.type.bodyStrong, color = colors.text)
-                if (state.detail.isNotEmpty()) Text(state.detail, style = Dither.type.mono, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(10.dp))
-                DitherProgressBar({ state.fraction ?: 0f }, Modifier.fillMaxWidth(), indeterminate = state.fraction == null)
-            }
-            is LinuxState.Failed -> {
-                Text("${state.step} didn't finish", style = Dither.type.bodyStrong, color = colors.text)
-                Text(state.message, style = Dither.type.small, color = colors.textSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(10.dp))
-                PillButton("Try again", { app.linux.install() }, compact = true)
-            }
-            else -> {
-                Text("Ubuntu isn't installed", style = Dither.type.bodyStrong, color = colors.text)
-                Text("Agents, the terminal and Linux apps run in it.", style = Dither.type.small, color = colors.textSecondary)
-                Spacer(Modifier.height(10.dp))
-                PillButton("Set up Ubuntu", { app.linux.install() }, compact = true)
-            }
-        }
-    }
-}
+private val WidgetShape = RoundedCornerShape(18.dp)
 
-/** [besideTabs] leaves swipes towards the next tab to the tabs, so that only the other way deletes. */
-@Composable
-fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, besideTabs: Boolean = false, onClick: () -> Unit) {
-    val spec = app.agents.spec(run.agentId)
-    val last = (if (run.running) run.live.lastOrNull { it.text.isNotBlank() }?.text else run.turns.lastOrNull()?.output).orEmpty()
-        .lineSequence().lastOrNull { it.isNotBlank() }?.trim()
-    // Deleting a working task would stop its agent, which can't be undone.
-    SwipeToDelete({ deleteWithUndo(app, run) }, modifier, enabled = !run.running, oneWay = besideTabs) {
-        ListRow(
-            run.title,
-            // The swipe, for screen readers.
-            if (run.running) Modifier else Modifier.semantics {
-                customActions = listOf(CustomAccessibilityAction("Delete task") { deleteWithUndo(app, run); true })
-            },
-            supporting = when {
-                run.running -> last ?: "${spec?.name ?: run.agentId} is starting…"
-                run.failed -> "Stopped · ${last ?: "no output"}"
-                else -> last ?: "Done"
-            },
-            meta = if (run.running) null else ago(run.updated),
-            current = run.running,
-            onClick = onClick,
-            leading = { AgentMark(spec, size = 40.dp, active = run.running) },
-            trailing = if (run.running) ({ RunningMark(Modifier.padding(end = 14.dp)) }) else null,
-        )
-    }
-}
+private fun widgetName(app: DitherApp, context: Context, id: Int) = app.widgets.info(id)?.loadLabel(context.packageManager) ?: "Widget"
 
-/** Deletes a task and its unsent reply, and offers to bring both back. */
-private fun deleteWithUndo(app: DitherApp, run: Run) {
-    var draft by app.drafts.task(run.id)
-    val unsent = draft
-    draft = ""
-    val restore = app.runs.delete(run)
-    UiBus.send(UiEvent.Toast("Task deleted", "Undo") {
-        restore()
-        draft = unsent
+private fun widgetMenu(app: DitherApp, context: Context, widget: AppWidget, onResize: () -> Unit): List<MenuItem> = buildList {
+    val info = app.widgets.info(widget.id)
+    if (info != null && info.resizeMode and AppWidgetProviderInfo.RESIZE_BOTH != 0) add(MenuItem("Resize", Icons.Rounded.Edit) { onResize() })
+    if (info != null && app.widgets.canReconfigure(info)) add(MenuItem("Widget settings", Icons.Rounded.Settings) {
+        (context as? Activity)?.let { app.widgets.reconfigure(it, widget.id) }
     })
+    add(MenuItem("Remove from this page", Icons.Rounded.Close) { app.page.removeWidget(widget.id) })
 }
 
+/** A widget, drawn by its own app. Holding it is the page's gesture, as for an app. */
 @Composable
-private fun CardView(app: DitherApp, card: Card, modifier: Modifier) {
-    val colors = Dither.colors
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(shape)
-            .background(colors.raised).border(1.dp, colors.hairline, shape).padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(card.title, Modifier.weight(1f), style = Dither.type.bodyStrong, color = colors.text)
-            if (card.refresh != null) {
-                CircleIconButton(Icons.Rounded.Refresh, "Refresh card", { app.refreshCard(card) }, size = CircleSize.S, enabled = card.id !in app.cards.refreshing)
+private fun WidgetCell(
+    app: DitherApp, widget: AppWidget, modifier: Modifier, lifted: Boolean, menu: Boolean,
+    onMenu: () -> Unit, onDismiss: () -> Unit, items: () -> List<MenuItem>,
+) {
+    val context = LocalContext.current
+    val info = remember(widget.id, app.widgets.version) { app.widgets.info(widget.id) }
+    PopupMenu(menu, onDismiss, if (menu) items() else emptyList(), modifier) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().alpha(if (lifted) 0.25f else 1f).semantics { onLongClick("Options") { onMenu(); true } },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (info == null) {
+                // Its app is gone, or being updated.
+                Box(Modifier.fillMaxSize().background(Dither.colors.raised, WidgetShape).border(1.dp, Dither.colors.hairline, WidgetShape), contentAlignment = Alignment.Center) {
+                    Text("Widget unavailable", Modifier.padding(8.dp), style = Dither.type.small, color = Dither.colors.textSecondary, textAlign = TextAlign.Center)
+                }
+                return@BoxWithConstraints
             }
-            CircleIconButton(Icons.Rounded.Close, "Remove card", { app.cards.remove(card.id) }, size = CircleSize.S)
-        }
-        if (card.body.isNotBlank()) Text(card.body, Modifier.padding(end = 8.dp), style = Dither.type.body, color = colors.textSecondary)
-        card.links.forEach { link ->
-            Text(
-                link.text,
-                Modifier.fillMaxWidth().padding(end = 8.dp).clip(RoundedCornerShape(10.dp))
-                    .tappable({ app.openLink(link.url) }, onClickLabel = "Open link").padding(vertical = 8.dp),
-                style = Dither.type.body, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        card.progress?.let { p ->
-            Spacer(Modifier.height(10.dp))
-            DitherProgressBar({ p }, Modifier.fillMaxWidth().padding(end = 8.dp))
-        }
-        if (card.actionLabel != null && (card.actionUrl != null || card.actionRun != null || card.actionPrompt != null)) {
-            Spacer(Modifier.height(10.dp))
-            PillButton(card.actionLabel, { app.cardAction(card) }, compact = true, style = PillStyle.Secondary)
+            val view = remember(info) { app.widgets.view(context, widget.id, info) }
+            DisposableEffect(view) { onDispose { app.widgets.release(widget.id, view) } }
+            val width = maxWidth.value
+            val height = maxHeight.value
+            LaunchedEffect(view, width, height) { app.widgets.resized(view, width, height) }
+            key(view) { AndroidView({ view }, Modifier.fillMaxSize()) }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Every widget the phone's apps offer, by app, with the cells each would take. */
 @Composable
-private fun Dock(app: DitherApp) {
-    val pinned = app.settings.list(app.settings.dock).mapNotNull { app.apps.find(it) }
-    if (pinned.isEmpty()) return
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        pinned.take(5).forEach { entry ->
-            Box(
-                Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
-                    onClick = { app.openApp(entry) },
-                    onLongClick = { app.settings.dock = app.settings.list(app.settings.dock).minus(entry.key).joinToString("\n") },
-                    onClickLabel = "Open ${entry.label}",
-                    onLongClickLabel = "Remove from dock",
-                ).padding(6.dp),
-            ) { AppIcon(app, entry, size = 50.dp) }
-        }
-    }
-}
-
-@Composable
-private fun Matches(app: DitherApp, prompt: String, clear: () -> Unit) {
-    val q = prompt.trim()
-    if (q.isEmpty()) return
-    val matches = if (q.startsWith("$")) emptyList() else app.apps.search(q).take(4)
-    if (matches.isEmpty() && !q.startsWith("$")) return
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (q.startsWith("$")) {
-            DitherChip("Run in a terminal", false, {}, icon = Glyphs.Terminal)
-        }
-        matches.forEach { entry ->
-            DitherChip("Open ${entry.label}", false, {
-                app.openApp(entry)
-                clear()
-            }, icon = if (entry is AppEntry.Linux) Glyphs.Display else null)
-        }
-    }
-}
-
-@Composable
-private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit, onPick: () -> Unit, onSend: () -> Unit) {
-    val colors = Dither.colors
-    val spec = app.sessions.current
-    val shape = RoundedCornerShape(28.dp)
-    Row(
-        Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth()
-            .clip(shape).background(colors.raised).border(1.dp, colors.hairlineStrong, shape).padding(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).tappable(onPick, onClickLabel = "Choose agent").padding(4.dp)) {
-            AgentMark(spec, size = 38.dp)
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
-            if (prompt.isEmpty()) {
-                Text(
-                    if (spec != null) "Ask ${spec.name}…" else "Search apps, or set up an agent",
-                    style = Dither.type.body, color = colors.textTertiary, maxLines = 1,
+private fun PickWidgetSheet(
+    app: DitherApp, span: (AppWidgetProviderInfo) -> Pair<Int, Int>, onPick: (AppWidgetProviderInfo, Pair<Int, Int>) -> Unit, onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val all by produceState<List<WidgetChoice>?>(null) { value = app.widgets.choices() }
+    val q = query.trim()
+    val shown = all.orEmpty().filter { q.isEmpty() || it.label.contains(q, true) || it.app.contains(q, true) }
+    DitherSheet(onDismiss) { close ->
+        Text("Widgets", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
+        DitherTextField(query, { query = it }, "Search widgets", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), leading = Icons.Rounded.Search)
+        LazyColumn(Modifier.heightIn(max = 440.dp)) {
+            items(shown, key = { it.key }) { choice ->
+                val (wide, tall) = span(choice.info)
+                ListRow(
+                    choice.label,
+                    supporting = if (choice.app == choice.label) null else choice.app,
+                    meta = "$wide × $tall",
+                    onClick = { close { onPick(choice.info, wide to tall) } },
+                    leading = { WidgetPreview(app, choice) },
                 )
             }
-            PromptField(
-                prompt,
-                onChange,
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                maxLines = 5,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-            )
+            if (all != null && shown.isEmpty()) item {
+                Text(
+                    if (q.isEmpty()) "None of your apps have widgets" else "No widget called \"$q\"",
+                    Modifier.padding(horizontal = 20.dp, vertical = 16.dp), style = Dither.type.small, color = Dither.colors.textSecondary,
+                )
+            }
         }
-        Spacer(Modifier.width(6.dp))
-        CircleIconButton(Glyphs.Send, "Send to agent", onSend, style = if (prompt.isBlank()) CircleStyle.Ghost else CircleStyle.Filled, enabled = prompt.isNotBlank())
     }
 }
 
 @Composable
-private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, onSent: () -> Unit, onDismiss: () -> Unit) {
-    val colors = Dither.colors
-    DitherSheet(onDismiss) { close ->
-        Text("Who should do it?", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
-        val installed = app.agents.installedAgents
-        if (installed.isEmpty()) {
-            Text("No agents are installed yet.", Modifier.padding(horizontal = 20.dp), style = Dither.type.body, color = colors.textSecondary)
+private fun WidgetPreview(app: DitherApp, choice: WidgetChoice) {
+    val px = with(LocalDensity.current) { 72.dp.roundToPx() }
+    val image by produceState<Bitmap?>(null, choice.key, px) { value = app.widgets.preview(choice.info, px) }
+    Box(Modifier.size(72.dp, 56.dp), contentAlignment = Alignment.Center) {
+        image?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) }
+    }
+}
+
+/** A widget's size in cells, as far as it can be resized. */
+@Composable
+private fun ResizeSheet(app: DitherApp, id: Int, columns: Int, rows: Int, cellWidth: Float, cellHeight: Float, onDismiss: () -> Unit) {
+    val cells = app.page.cells
+    val at = cells.indexOfFirst { AppWidget.of(it)?.id == id }
+    val widget = AppWidget.of(cells.getOrNull(at).orEmpty())
+    val info = remember(id, app.widgets.version) { app.widgets.info(id) }
+    val gone = widget == null || info == null
+    LaunchedEffect(gone) { if (gone) onDismiss() }
+    if (widget == null || info == null) return
+    val (minWide, minTall) = app.widgets.minSpan(info, cellWidth, cellHeight)
+    fun resize(to: AppWidget) {
+        if (!app.page.setWidget(to, at)) UiBus.send(UiEvent.Toast("Another widget is in the way"))
+    }
+    DitherSheet(onDismiss) {
+        Text("Widget size", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
+        Text("Apps in the way move to the next free spot.", Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textSecondary)
+        if (info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (minOf(minWide, widget.columns)..columns).forEach { n -> DitherChip("$n wide", n == widget.columns, { resize(widget.copy(columns = n)) }) }
+            }
         }
-        installed.forEach { spec ->
-            ListRow(
-                spec.name,
-                supporting = spec.vendor,
-                current = spec.id == app.settings.defaultAgent,
-                onClick = { close { app.settings.defaultAgent = spec.id } },
-                leading = { AgentMark(spec, size = 36.dp, active = spec.id == app.settings.defaultAgent) },
-                trailing = {
-                    CircleIconButton(Glyphs.Terminal, "Open ${spec.name} in a terminal", {
-                        close {
-                            app.sessions.open(spec.id, prompt.ifBlank { null })
-                            // Agents that can't be started with a prompt didn't get it, so it stays.
-                            if (spec.interactivePrompt != null) onSent()
-                        }
-                    })
-                },
-            )
+        if (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (minOf(minTall, widget.rows)..rows).forEach { n -> DitherChip("$n tall", n == widget.rows, { resize(widget.copy(rows = n)) }) }
+            }
         }
-        ListRow(
-            "Act without asking",
-            supporting = "Agents edit files and run commands in Ubuntu on their own",
-            onClick = { app.settings.autoApprove = !app.settings.autoApprove },
-            trailing = { DitherSwitch(app.settings.autoApprove, null, Modifier.padding(end = 12.dp)) },
-        )
-        ListRow("Install more agents", leading = { Icon(Glyphs.Download, null, Modifier.padding(start = 8.dp).size(22.dp), tint = colors.textSecondary) }, onClick = { close { navigator.tab(Route.Agents) } })
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** What two apps have in common, if Android knows: "Games" for two games. */
+private fun groupName(app: DitherApp, context: Context, keys: List<String>): String {
+    val kinds = keys.map { key ->
+        (app.apps.find(key) as? AppEntry.Android)?.let { entry ->
+            runCatching { context.packageManager.getApplicationInfo(entry.packageName, 0).category }.getOrNull()
+        } ?: ApplicationInfo.CATEGORY_UNDEFINED
+    }.distinct()
+    return kinds.singleOrNull()?.let { ApplicationInfo.getCategoryTitle(context, it) }?.toString() ?: "Group"
+}
+
+private fun pageMenu(app: DitherApp, index: Int, onOpen: () -> Unit): List<MenuItem> {
+    val cell = app.page.cells.getOrNull(index).orEmpty()
+    if (AppGroup.of(cell) != null) return listOf(
+        MenuItem("Rename or add apps", Icons.Rounded.Edit) { onOpen() },
+        MenuItem("Ungroup", Icons.Rounded.Clear) { app.page.ungroup(index) },
+        MenuItem("Remove from this page", Icons.Rounded.Close) { app.page.clear(index) },
+    )
+    val entry = app.apps.find(cell) ?: return emptyList()
+    return listOf(MenuItem("Remove from this page", Icons.Rounded.Close) { app.page.remove(cell) }) + appMenu(app, entry)
+}
+
+/** One spot on the page. Its icon shrinks, and its name goes, when the grid leaves little room. */
+@Composable
+private fun Cell(
+    app: DitherApp, cell: String, modifier: Modifier, target: Drop?, lifted: Boolean, menu: Boolean,
+    onMenu: () -> Unit, onDismiss: () -> Unit, items: () -> List<MenuItem>, onOpenGroup: () -> Unit,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val colors = Dither.colors
+    BoxWithConstraints(
+        modifier.padding(2.dp)
+            .then(if (target?.group == true) Modifier.background(colors.accentWash, shape) else Modifier)
+            .then(if (target != null) Modifier.border(if (target.group) 2.dp else 1.dp, colors.accent, shape) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (cell.isEmpty()) return@BoxWithConstraints
+        val group = AppGroup.of(cell)
+        val entry = if (group == null) app.apps.find(cell) else null
+        if (group == null && entry == null) return@BoxWithConstraints
+        val label = app.settings.pageLabels && maxHeight >= 68.dp
+        val icon = minOf(52.dp, maxWidth - 12.dp, maxHeight - if (label) 34.dp else 12.dp).coerceAtLeast(24.dp)
+        PopupMenu(menu, onDismiss, if (menu) items() else emptyList()) {
+            Column(
+                Modifier.alpha(if (lifted) 0.25f else 1f).clip(shape)
+                    .tappable({ if (entry != null) app.openApp(entry) else onOpenGroup() }, onClickLabel = "Open")
+                    // The hold itself is the page's gesture; this gives screen readers the same menu.
+                    .semantics { onLongClick("Options") { onMenu(); true } }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CellIcon(app, cell, icon)
+                if (label) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        group?.name ?: entry?.label.orEmpty(), Modifier.fillMaxWidth(), style = Dither.type.small, color = colors.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** An app's icon, or a group's: its first four apps on a tile. */
+@Composable
+private fun CellIcon(app: DitherApp, cell: String, size: Dp, modifier: Modifier = Modifier) {
+    val group = AppGroup.of(cell)
+    if (group == null) {
+        app.apps.find(cell)?.let { AppIcon(app, it, modifier, size = size) }
+        return
+    }
+    val shape = RoundedCornerShape(size * 0.3f)
+    val small = size * 0.36f
+    Column(
+        modifier.size(size).clip(shape).background(Dither.colors.raised).border(1.dp, Dither.colors.hairline, shape)
+            .semantics { contentDescription = "${group.name}, ${group.apps.size} apps" },
+        verticalArrangement = Arrangement.spacedBy(size * 0.06f, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        group.apps.mapNotNull { app.apps.find(it) }.take(4).chunked(2).forEach { pair ->
+            Row(Modifier.width(small * 2 + size * 0.06f), horizontalArrangement = Arrangement.spacedBy(size * 0.06f)) {
+                pair.forEach { AppIcon(app, it, size = small) }
+            }
+        }
+    }
+}
+
+/** An open group: its name, which can be changed in place, and its apps. Closes itself when it's down to one app. */
+@Composable
+private fun GroupSheet(app: DitherApp, at: Int, onDismiss: () -> Unit) {
+    val group = app.page.group(at)
+    var name by remember { mutableStateOf(group?.name.orEmpty()) }
+    var adding by remember { mutableStateOf(false) }
+    val gone = group == null
+    LaunchedEffect(gone) { if (gone) onDismiss() }
+    DitherSheet(onDismiss) { close ->
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DitherTextField(
+                name,
+                {
+                    name = it
+                    app.page.renameGroup(at, it.trim().ifEmpty { "Group" })
+                },
+                "Name this group", Modifier.weight(1f), leading = Icons.Rounded.Edit,
+            )
+            CircleIconButton(Icons.Rounded.Add, "Add apps to this group", { adding = true })
+        }
+        LazyVerticalGrid(GridCells.Adaptive(84.dp), Modifier.heightIn(max = 440.dp), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 16.dp)) {
+            items(group?.apps.orEmpty().mapNotNull { app.apps.find(it) }, key = { it.key }) { entry ->
+                MenuTile(
+                    app, entry,
+                    listOf(MenuItem("Take out of the group", Icons.Rounded.Close) { app.page.takeOut(at, entry.key) }) + appMenu(app, entry),
+                ) { close { app.openApp(entry) } }
+            }
+        }
+    }
+    if (adding) {
+        PickAppsSheet(
+            app, "Apps in this group", { key -> key in app.page.group(at)?.apps.orEmpty() },
+            { key, on -> if (on) app.page.joinGroup(at, key) else app.page.takeOut(at, key) },
+        ) { adding = false }
+    }
+}
+
+/** An app in the drawer. */
+@Composable
+fun AppTile(app: DitherApp, entry: AppEntry, onOpen: () -> Unit) {
+    val add = if (app.page.contains(entry.key)) emptyList()
+    else listOf(MenuItem("Add to Home", Icons.Rounded.Add) { app.page.add(entry.key) })
+    MenuTile(app, entry, add + appMenu(app, entry), onOpen)
+}
+
+/** An app with its name under it. Tap to open, hold for a menu. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MenuTile(app: DitherApp, entry: AppEntry, items: List<MenuItem>, onOpen: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    PopupMenu(menu, { menu = false }, items) {
+        Column(
+            Modifier.padding(4.dp).clip(RoundedCornerShape(18.dp))
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true }, onLongClickLabel = "Options")
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AppIcon(app, entry, size = 52.dp)
+            Spacer(Modifier.height(6.dp))
+            Text(entry.label, style = Dither.type.small, color = Dither.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** What can be done with an app wherever it's shown. */
+private fun appMenu(app: DitherApp, entry: AppEntry): List<MenuItem> = buildList {
+    when (entry) {
+        is AppEntry.Android -> {
+            add(MenuItem("App info", Icons.Rounded.Info) { app.apps.appInfo(entry) })
+            add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.apps.uninstall(entry) })
+        }
+        is AppEntry.Linux -> if (!entry.terminal) {
+            add(MenuItem("Uninstall", Icons.Rounded.Delete, danger = true) { app.store.uninstall(entry) })
+        }
+    }
+}
+
+/** Every app with a switch, for putting them on the page or in a group. */
+@Composable
+private fun PickAppsSheet(
+    app: DitherApp, title: String, isOn: (String) -> Boolean, set: (String, Boolean) -> Unit, onWidgets: (() -> Unit)? = null, onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val all = app.apps.byName(app.settings.list(app.settings.hidden).toSet())
+    val shown = if (query.isBlank()) all else app.apps.search(query)
+    DitherSheet(onDismiss) { close ->
+        Row(Modifier.padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = Dither.type.headline, color = Dither.colors.text)
+            if (onWidgets != null) PillButton("Widgets", { close(onWidgets) }, icon = Icons.Rounded.Add, compact = true, style = PillStyle.Secondary)
+        }
+        DitherTextField(query, { query = it }, "Search apps", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), leading = Icons.Rounded.Search)
+        LazyColumn(Modifier.heightIn(max = 440.dp)) {
+            items(shown, key = { it.key }) { entry ->
+                val on = isOn(entry.key)
+                ListRow(
+                    entry.label,
+                    onClick = { set(entry.key, !on) },
+                    leading = { AppIcon(app, entry, Modifier.padding(start = 8.dp), size = 36.dp) },
+                    trailing = { DitherSwitch(on, null, Modifier.padding(end = 12.dp)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageLayoutSheet(app: DitherApp, onDismiss: () -> Unit) {
+    DitherSheet(onDismiss) { close ->
+        Text("Page layout", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline, color = Dither.colors.text)
+        Text(
+            "Hold an app or widget to drag it. Drop an app on the middle of another to group them, or hold it at the side of the screen to change page. Hold an empty spot to add apps and widgets there.",
+            Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textSecondary,
+        )
+        Spacer(Modifier.height(12.dp))
+        PageGridSettings(app)
+        WallpaperSettings(app)
+        if (app.page.cells.any { it.isNotEmpty() }) {
+            PillButton("Clear the page", { close { app.page.clearAll() } }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), compact = true, style = PillStyle.Danger)
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** How many apps fit on Home, and whether they show their names. Also in Settings. */
+@Composable
+fun PageGridSettings(app: DitherApp) {
+    val columns = app.page.columns
+    val rows = app.page.rows
+    Column {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Page.COLUMNS.forEach { n -> DitherChip("$n columns", n == columns, { app.page.resizeGrid(n, rows) }) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Page.ROWS.forEach { n -> DitherChip("$n rows", n == rows, { app.page.resizeGrid(columns, n) }) }
+        }
+        ListRow("App names", onClick = { app.settings.pageLabels = !app.settings.pageLabels }, trailing = { DitherSwitch(app.settings.pageLabels, null, Modifier.padding(end = 12.dp)) })
     }
 }

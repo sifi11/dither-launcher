@@ -79,7 +79,7 @@ fun SetupScreen(app: DitherApp) {
                         DitherChip(spec.name, spec.id in picked, { if (spec.id in picked) picked.remove(spec.id) else picked.add(spec.id) })
                     }
                 }
-                Text("You can add or remove agents any time from the Agents tab. Each needs its own sign-in.", Modifier.padding(top = 6.dp), style = Dither.type.small, color = colors.textTertiary)
+                Text("You can add or remove agents any time from Download. Each needs its own sign-in.", Modifier.padding(top = 6.dp), style = Dither.type.small, color = colors.textTertiary)
                 Spacer(Modifier.height(28.dp))
                 PillButton("Set up Ubuntu", {
                     if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

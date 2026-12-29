@@ -237,10 +237,13 @@ class Freezer(
         /** Programs that run a script named after them, as `node ~/.local/bin/codex` does. */
         private val interpreters = setOf("node", "nodejs", "bun", "deno", "python", "python3")
 
-        /** True if [argv] is one of the agents in [bins], run directly or through an interpreter. */
+        /** True if [argv] is one of the agents in [bins], run directly, through an interpreter or from its own folder. */
         fun runsAgent(argv: List<String>, bins: Set<String>): Boolean {
-            val program = argv.firstOrNull()?.substringAfterLast('/') ?: return false
+            val path = argv.firstOrNull() ?: return false
+            val program = path.substringAfterLast('/')
             if (program in bins) return true
+            // Hermes runs on a Python of its own, and only its folder, ~/.hermes, says whose it is.
+            if (bins.any { "/.$it/" in path }) return true
             if (program !in interpreters) return false
             val script = argv.drop(1).firstOrNull { !it.startsWith("-") }?.substringAfterLast('/') ?: return false
             return script in bins

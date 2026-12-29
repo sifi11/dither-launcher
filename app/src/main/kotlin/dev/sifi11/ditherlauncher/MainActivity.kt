@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import dev.sifi11.ditherlauncher.ui.DownloadTab
 import dev.sifi11.ditherlauncher.ui.Navigator
 import dev.sifi11.ditherlauncher.ui.Root
 import dev.sifi11.ditherlauncher.ui.Route
@@ -49,7 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    /** Puts the phone's wallpaper behind the window. Screens draw over it, except where the Apps page lets it through. */
+    /** Puts the phone's wallpaper behind the window. Screens draw over it, except where the Home page lets it through. */
     private fun showWallpaper(on: Boolean) {
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(ColorDrawable(if (on) Color.TRANSPARENT else getColor(R.color.icon_bg)))
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
                 val agent = app.sessions.current?.id
                 if (agent == null) {
-                    navigator.tab(Route.Agents)
+                    navigator.download(DownloadTab.Agents)
                     UiBus.send(UiEvent.Toast("Install an agent to hand things to"))
                 } else {
                     navigator.push(Route.Task(app.runs.start(agent, text).id))

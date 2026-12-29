@@ -36,15 +36,20 @@ import kotlinx.coroutines.withContext
 
 /** An agent's mark: its own expressive shape with its initial. Not the vendor's logo. */
 @Composable
-fun AgentMark(spec: AgentSpec?, modifier: Modifier = Modifier, size: Dp = 40.dp, active: Boolean = false) {
+fun AgentMark(spec: AgentSpec?, modifier: Modifier = Modifier, size: Dp = 40.dp, active: Boolean = false) =
+    Mark(spec?.id ?: "none", spec?.name ?: "?", modifier, size, active)
+
+/** The same for anything with a name and an id. */
+@Composable
+fun Mark(id: String, name: String, modifier: Modifier = Modifier, size: Dp = 40.dp, active: Boolean = false) {
     val colors = Dither.colors
-    val shape = remember(spec?.id) { Shapes.mark(spec?.id ?: "none").toShape() }
+    val shape = remember(id) { Shapes.mark(id).toShape() }
     Box(
         modifier.size(size).clip(shape).background(if (active) colors.accent else colors.accentWash),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            spec?.name?.take(1) ?: "?",
+            name.take(1),
             style = Dither.type.title.copy(fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight(700)),
             color = if (active) colors.onAccent else colors.accent,
         )

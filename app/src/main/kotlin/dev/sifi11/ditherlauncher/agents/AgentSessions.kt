@@ -22,7 +22,7 @@ class AgentSessions(
     private val terminals: Terminals,
     private val settings: Settings,
 ) {
-    /** The agent that gets a prompt typed on the home screen: the default, or the first installed if that one isn't. */
+    /** The agent that gets a prompt typed on the Agents page: the default, or the first installed if that one isn't. */
     val current: AgentSpec?
         get() = agents.spec(settings.defaultAgent)?.takeIf { agents.installed(it.id) } ?: agents.installedAgents.firstOrNull()
 
@@ -65,7 +65,7 @@ class AgentSessions(
 
     /**
      * Handles a prompt typed where a task would start or continue, if it's a command the launcher
-     * runs itself. [run] is the open task, or null on the home screen. [SlashCommands.plan] has the rules.
+     * runs itself. [run] is the open task, or null on the Agents page. [SlashCommands.plan] has the rules.
      */
     fun slash(text: String, run: Run? = null): Slash {
         val agent = if (run != null) agents.spec(run.agentId) else current

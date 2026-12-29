@@ -54,7 +54,7 @@ fun SlashMenu(app: DitherApp, spec: AgentSpec?, run: Run?, text: String, onFill:
     val cwd = run?.dir ?: "${GuestUser.Dither.home}/work"
     LaunchedEffect(spec.id, cwd) { app.agents.loadCommands(spec, cwd) }
     val all = app.agents.commands(spec, cwd).filter {
-        // These two are about a conversation, and the home screen has none.
+        // These two are about a conversation, and the Agents page has none.
         run != null || (it.run != SlashCommand.How.Side && it.run != SlashCommand.How.New)
     }
     val shown = SlashCommands.matching(all, text)

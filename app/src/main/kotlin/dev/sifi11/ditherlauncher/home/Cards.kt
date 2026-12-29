@@ -31,8 +31,8 @@ data class CardLink(val url: String, val text: String) {
 }
 
 /**
- * A card on the home screen that an agent made with `dither card`. Cards are how agents build the
- * home screen: a status, a reminder, a progress bar, a button that runs something.
+ * A card on the Agents page that an agent made with `dither card`. Cards are how agents build the
+ * page: a status, a reminder, a progress bar, a button that runs something.
  */
 data class Card(
     val id: String,

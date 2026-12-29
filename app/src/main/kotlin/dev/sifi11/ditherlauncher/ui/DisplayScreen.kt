@@ -68,7 +68,7 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
 
     Column(Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().keyboardPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Home) })
+            CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Agents) })
             Text("Linux display", Modifier.weight(1f).padding(start = 4.dp), style = Dither.type.bodyStrong, color = colors.text)
             CircleIconButton(Glyphs.Windows, "Windows", { scope.launch { windows = display.windows() } }, enabled = state == DisplayState.Running)
             CircleIconButton(
@@ -98,7 +98,7 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
                 is DisplayState.Failed -> EmptyState(Illustration.Signal, "The display stopped", s.message, actionLabel = "Start again", onAction = { display.start() })
                 DisplayState.Stopped -> EmptyState(
                     Illustration.Signal, "The display is off",
-                    if (app.linux.ready) "Linux GUI apps draw here. Open one from Apps, or start an empty display." else "Ubuntu isn't set up yet.",
+                    if (app.linux.ready) "Linux GUI apps draw here. Open one from Home, or start an empty display." else "Ubuntu isn't set up yet.",
                     actionLabel = if (app.linux.ready) "Start" else null, onAction = { display.start() },
                 )
             }

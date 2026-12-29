@@ -1,6 +1,6 @@
 package dev.sifi11.ditherlauncher.apps
 
-/** Where the Apps page is kept: its cells in [AppPage]'s format, and the grid they were laid out on. */
+/** Where the Home page is kept: its cells in [AppPage]'s format, and the grid they were laid out on. */
 interface PageStore {
     var page: String
     var pageColumns: Int
@@ -8,7 +8,7 @@ interface PageStore {
 }
 
 /**
- * The Apps page as it is now. Every change is laid out on the current grid and saved at once, and a
+ * The Home page as it is now. Every change is laid out on the current grid and saved at once, and a
  * widget that leaves the page is given back to Android. [AppPage] has the rules for where things go.
  *
  * Cells are numbered row by row and page after page. Reads follow the store, so Compose sees changes.
