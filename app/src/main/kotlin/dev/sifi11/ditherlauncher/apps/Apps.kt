@@ -21,6 +21,11 @@ import java.io.File
 import java.text.Collator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -81,10 +86,14 @@ class Apps(private val context: Context, private val linux: Linux, private val s
     /** The .desktop files as last read: this is asked for each time the launcher comes forward, and they rarely change. */
     private var linuxFiles: String? = null
 
-    /** Linux GUI and terminal programs that install a .desktop file. */
-    fun reloadLinux() {
-        if (!linux.ready) return
-        scope.launch {
+    private val _linuxChanges = MutableStateFlow(0)
+    /** Goes up each time [linuxApps] is read anew. */
+    val linuxChanges: StateFlow<Int> = _linuxChanges.asStateFlow()
+
+    /** Linux GUI and terminal programs that install a .desktop file. The list is up to date once the job is done; null without Ubuntu. */
+    fun reloadLinux(): Job? {
+        if (!linux.ready) return null
+        return scope.launch {
             val fs = GuestFs(linux.paths)
             val files = withContext(Dispatchers.IO) { DesktopEntries.fingerprint(fs) }
             if (files == linuxFiles) return@launch
@@ -92,6 +101,7 @@ class Apps(private val context: Context, private val linux: Linux, private val s
             linuxFiles = files
             linuxApps.clear()
             linuxApps.addAll(found)
+            _linuxChanges.update { it + 1 }
         }
     }
 
@@ -154,11 +164,13 @@ class Apps(private val context: Context, private val linux: Linux, private val s
         return bitmap
     }
 
+    /** The picture an app names as its icon, or null when it has none that Android can show. */
+    fun linuxIconFile(app: AppEntry.Linux): File? = app.icon?.let { DesktopEntries.iconFile(it, GuestFs(linux.paths)) }
+
     fun linuxIcon(app: AppEntry.Linux, sizePx: Int): Bitmap? {
-        val name = app.icon ?: return null
         val key = "${app.key}@$sizePx"
         icons.get(key)?.let { return it }
-        val file = DesktopEntries.iconFile(name, GuestFs(linux.paths)) ?: return null
+        val file = linuxIconFile(app) ?: return null
         val bitmap = runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() ?: return null
         val scaled = Bitmap.createScaledBitmap(bitmap, sizePx, sizePx, true)
         icons.put(key, scaled)

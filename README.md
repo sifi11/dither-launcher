@@ -39,7 +39,7 @@ No root, no Termux, no second app. Ubuntu runs under [PRoot](https://proot-me.gi
 | **One drawer** | Swipe up from Home or Apps for every Android and Linux app from A to Z, also searchable from the home prompt. A small Linux app store installs curated apps, anything from apt, or snaps from the Snap Store, and opens what it installed. |
 | **Dither** | Fifteen palettes, quiet and bright, × five modes (light, soft, white, dark, black) and the 8×8 Bayer pixel layer, from the Compose build of the design system. |
 | **Dither Keyboard** | [Dither Keyboard](https://github.com/sifi11/dither-keyboard) wears the launcher's look and can change it. Select text in any app and tap *Ask Dither* on the keyboard to start a task here, then insert the answer without leaving the app. Only the keyboard you've chosen in Android's settings can do that. |
-| **Dither Island** | [Dither Island](https://github.com/sifi11/dither-island) wears the launcher's look and can change it, too. |
+| **Dither Island** | [Dither Island](https://github.com/sifi11/dither-island) wears the launcher's look and can change it, too. Its quick launch card can open the Linux apps in the drawer. Only Dither Island can see and open them this way. |
 
 ## Install
 

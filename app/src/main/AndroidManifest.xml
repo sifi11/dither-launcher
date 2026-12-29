@@ -67,6 +67,14 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
 
+        <!-- Opens a Linux app for Dither Island, through what the link below hands it. -->
+        <activity
+            android:name=".LinuxAppActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".update.UpdateReceiver"
             android:exported="false" />

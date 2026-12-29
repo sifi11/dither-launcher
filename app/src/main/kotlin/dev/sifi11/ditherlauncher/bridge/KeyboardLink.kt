@@ -14,15 +14,26 @@ import android.os.ParcelFileDescriptor
 import android.provider.Settings as AndroidSettings
 import android.util.Log
 import dev.sifi11.ditherlauncher.DitherApp
+import dev.sifi11.ditherlauncher.LinuxAppActivity
+import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.data.Look
 import dev.sifi11.ditherlauncher.data.setLook
+import dev.sifi11.ditherlauncher.linux.LinuxState
 import dev.sifi11.ditherlauncher.update.PackState
 import dev.sifi11.ditherlauncher.update.UpdateState
 import dev.sifi11.ditherlauncher.update.Updater
 import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The launcher's end of the link with Dither Keyboard and Dither Island, at `<package>.link`.
@@ -41,21 +52,33 @@ import kotlinx.coroutines.launch
  *   fetched from the keyboard's GitHub release named by `release`; once `ready` the keyboard reads it from
  *   `language/<code>` under the link's URI, and `done` deletes it. Without a code it answers with nothing,
  *   which says that this launcher can do it.
+ * - `apps`: the Linux apps in the drawer, as `apps`, each with its `id`, `label` and whether it runs in a
+ *   `terminal`. Without `apps` in the answer, nobody can say right now, as while Ubuntu is being set up.
+ *   An app's icon is read from `icon/<id>` under the link's URI, if it has one Android can show. Changes to
+ *   the list are announced on `apps` under it.
+ * - `open`, with an app's `id`: what opens it, as `intent`; nothing if it isn't there any more.
  *
  * Only Dither Keyboard and Dither Island may change the look and ask for their own updates.
+ * Only Dither Island may see and open Linux apps.
  * Tasks can run commands, so `ask` and `run` also need the caller to be the keyboard the user has chosen:
  * that choice, unlike a package name, can't be made by another app.
  */
 class KeyboardLink : ContentProvider() {
     private val main = Handler(Looper.getMainLooper())
     // SharedPreferences only holds its listeners weakly.
-    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key in THEME) announce() }
+    private val settingChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in THEME) announce()
+        if (key == "hidden") announce("apps")
+    }
 
     override fun onCreate(): Boolean {
-        context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(themeChanged)
+        context?.getSharedPreferences("settings", 0)?.registerOnSharedPreferenceChangeListener(settingChanged)
         // Runs once the app has started; until then it has no updater.
         main.post { DitherApp.instance.run {
             scope.launch { languages.states.collect { announce() } }
+            // Which apps there are, and whether anyone can say; not each step of setting Ubuntu up.
+            val known = linux.state.map { it == LinuxState.Ready || it == LinuxState.Missing }
+            scope.launch { combine(apps.linuxChanges, known, ::Pair).distinctUntilChanged().collect { announce("apps") } }
             for (updater in updates.companions) scope.launch { updater.state.collect { announce() } }
         } }
         return true
@@ -73,6 +96,8 @@ class KeyboardLink : ContentProvider() {
                 else -> null
             }
             "language" -> if (caller in KEYBOARDS) onMain { language(arg, extras) } else null
+            "apps" -> if (caller == ISLAND) apps() else null
+            "open" -> if (caller == ISLAND && arg != null) open(arg) else null
             "ask" -> if (chosen(caller) && !arg.isNullOrBlank()) onMain { ask(arg) } else null
             "run" -> if (chosen(caller) && arg != null) onMain { run(arg) } else null
             else -> null
@@ -145,12 +170,39 @@ class KeyboardLink : ContentProvider() {
         }
     }
 
-    /** Hands Dither Keyboard a language pack that has been downloaded for it. */
+    /** Hands Dither Keyboard a language pack that has been downloaded for it, and Dither Island a Linux app's icon. */
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val path = uri.pathSegments
-        if (callingPackage !in KEYBOARDS || mode != "r" || path.size != 2 || path[0] != "language") throw FileNotFoundException("Nothing at $uri")
-        val file = DitherApp.instance.languages.ready(path[1]) ?: throw FileNotFoundException("Nothing at $uri")
+        if (mode != "r" || path.size != 2) throw FileNotFoundException("Nothing at $uri")
+        val file = when (path[0]) {
+            "language" -> if (callingPackage in KEYBOARDS) DitherApp.instance.languages.ready(path[1]) else null
+            "icon" -> if (callingPackage == ISLAND) linuxApp(path[1])?.let(DitherApp.instance.apps::linuxIconFile)?.takeIf { it.isFile } else null
+            else -> null
+        } ?: throw FileNotFoundException("Nothing at $uri")
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private fun apps() = Bundle().apply {
+        val list = linuxApps() ?: return@apply
+        putParcelableArrayList("apps", list.mapTo(ArrayList()) {
+            Bundle().apply {
+                putString("id", it.id)
+                putString("label", it.label)
+                putBoolean("terminal", it.terminal)
+            }
+        })
+    }
+
+    private fun open(id: String) = Bundle().apply {
+        val context = context ?: return@apply
+        linuxApp(id)?.let { putParcelable("intent", LinuxAppActivity.opening(context, it)) }
+    }
+
+    private fun linuxApp(id: String) = linuxApps()?.firstOrNull { it.id == id }
+
+    /** Waits for the app to start and its Linux apps to be read. Null when that takes too long, too. */
+    private fun linuxApps(): List<AppEntry.Linux>? = runBlocking {
+        withTimeoutOrNull(10_000) { withContext(Dispatchers.Main) { DitherApp.instance.sharedLinuxApps() } }
     }
 
     private fun run(id: String): Bundle = Bundle().apply {
@@ -165,9 +217,9 @@ class KeyboardLink : ContentProvider() {
         if (run != null && !run.running && !run.failed) putString("answer", run.turns.lastOrNull()?.output.orEmpty().trim().take(MAX_ANSWER))
     }
 
-    private fun announce() {
+    private fun announce(what: String = "") {
         val context = context ?: return
-        context.contentResolver.notifyChange(Uri.parse("content://${context.packageName}.link"), null)
+        context.contentResolver.notifyChange(Uri.parse("content://${context.packageName}.link/$what"), null)
     }
 
     private fun chosen(caller: String?): Boolean {

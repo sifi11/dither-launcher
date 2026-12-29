@@ -177,6 +177,16 @@ class DitherApp : Application() {
         pending.forEach { id -> if (!agents.installed(id)) agents.install(id) }
     }
 
+    /** The Linux apps the drawer shows, as they are now. Null while Ubuntu is being set up, when nobody can say. */
+    suspend fun sharedLinuxApps(): List<AppEntry.Linux>? {
+        // A setup or repair that was cut short is missing too, but leaves its files.
+        if (linux.state.value == LinuxState.Missing && !linux.paths.root.isDirectory) return emptyList()
+        val reading = apps.reloadLinux() ?: return null
+        reading.join()
+        val hidden = settings.list(settings.hidden)
+        return apps.linuxApps.filter { it.key !in hidden }
+    }
+
     fun openApp(entry: AppEntry) {
         when (entry) {
             is AppEntry.Android -> runCatching { apps.launch(entry) }.onFailure { UiBus.send(UiEvent.Toast("Couldn't open ${entry.label}")) }
