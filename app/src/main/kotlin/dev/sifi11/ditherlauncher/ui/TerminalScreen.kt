@@ -93,7 +93,7 @@ fun TerminalScreen(app: DitherApp, navigator: Navigator, lock: SwipeLock, active
         TabBar(app, navigator)
         val tab = terminals.current
         if (!app.linux.ready) {
-            EmptyState(Illustration.Stack, "Ubuntu isn't ready yet", "The terminal opens once setup finishes.", actionLabel = "Go home", onAction = { navigator.tab(Route.Home) })
+            EmptyState(Illustration.Stack, "Ubuntu isn't ready yet", "The terminal opens once setup finishes.", actionLabel = "Go home", onAction = { navigator.tab(Route.Agents) })
             return@Column
         }
         if (tab == null) {
@@ -112,7 +112,7 @@ private fun TabBar(app: DitherApp, navigator: Navigator) {
     val terminals = app.terminals
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Home) })
+        CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Agents) })
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             terminals.tabs.forEach { tab ->
                 DitherChip(

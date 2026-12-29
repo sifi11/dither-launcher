@@ -348,7 +348,7 @@ fun TasksScreen(app: DitherApp, navigator: Navigator) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         ScreenHeader("Tasks", onBack = { navigator.back() })
         if (app.runs.all.isEmpty()) {
-            EmptyState(Illustration.Stack, "No tasks yet", "Ask an agent something from the home screen.")
+            EmptyState(Illustration.Stack, "No tasks yet", "Ask an agent something from the Agents page.")
         }
         LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(app.runs.all, key = { _, r -> r.id }) { _, run -> RunRow(app, run) { navigator.push(Route.Task(run.id)) } }

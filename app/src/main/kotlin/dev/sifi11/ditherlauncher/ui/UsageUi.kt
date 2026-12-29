@@ -45,7 +45,7 @@ fun HomeUsage(app: DitherApp, onClick: () -> Unit) {
     UsageSummary(report, Modifier.padding(top = 6.dp, end = 8.dp), onClick, name = spec.name)
 }
 
-/** An agent's limits or spending, for its row on the Agents page. Nothing if it doesn't say. */
+/** An agent's limits or spending, for its row on the Download page. Nothing if it doesn't say. */
 @Composable
 fun AgentUsage(app: DitherApp, spec: AgentSpec, onClick: () -> Unit) {
     if (spec.usage == null) return

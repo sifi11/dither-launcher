@@ -266,7 +266,7 @@ class Commands(private val app: DitherApp) {
                 else -> agents.uninstall(id)
             }
             val doing = mapOf("install" to "Installing", "update" to "Updating", "remove" to "Removing").getValue(args[0])
-            return ok("$doing $id; watch it in the Agents tab, or run `dither agents` to check.")
+            return ok("$doing $id; watch it on the Download page, or run `dither agents` to check.")
         }
         return ok(agents.catalog.joinToString("\n") { spec ->
             val state = when (val s = agents.status[spec.id]) {
@@ -297,7 +297,7 @@ class Commands(private val app: DitherApp) {
                         [--button Label (--url U | --run CMD | --prompt P)]
                         [--link "URL Text"]...  a line that opens a link; repeat for more
                         [--refresh CMD]       an icon that runs CMD in the background
-                                              add or update a home-screen card
+                                              add or update a card on the Agents page
               card <id> --remove              remove a card;  cards  lists them
               copy [text]                     copy text (or stdin) to the clipboard
               share <file>                    share a file through Android
@@ -310,7 +310,7 @@ class Commands(private val app: DitherApp) {
               tasks                           list recent tasks
               agents [install|update|remove <id>]
                                               list or manage agents
-              home                            go to the Home page, where cards are
+              home                            go to the Home page, with the user's apps
         """.trimIndent()
     }
 }

@@ -1,8 +1,13 @@
 package dev.sifi11.ditherlauncher.ui
 
 import android.content.Intent
-import android.net.Uri
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,325 +15,492 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import design.dither.components.CircleIconButton
+import design.dither.components.CircleSize
+import design.dither.components.CircleStyle
+import design.dither.components.DitherChip
 import design.dither.components.DitherSheet
-import design.dither.components.DitherTextField
+import design.dither.components.DitherSwitch
 import design.dither.components.ListRow
-import design.dither.components.LoadingIndicator
+import design.dither.components.Overline
 import design.dither.components.PillButton
 import design.dither.components.PillStyle
 import design.dither.components.SectionHeader
-import design.dither.components.SegmentedTabs
+import design.dither.components.appear
+import design.dither.components.rememberAppearance
+import design.dither.components.tappable
+import design.dither.dither.DitherBackdrop
+import design.dither.dither.DitherProgressBar
 import design.dither.dither.ditherScrollEdges
+import design.dither.dither.rememberSyntheticArt
 import design.dither.theme.Dither
 import dev.sifi11.ditherlauncher.DitherApp
-import dev.sifi11.ditherlauncher.agents.AgentSpec
-import dev.sifi11.ditherlauncher.agents.AgentStatus
 import dev.sifi11.ditherlauncher.UiBus
 import dev.sifi11.ditherlauncher.UiEvent
-import dev.sifi11.ditherlauncher.apps.LaunchTarget
-import dev.sifi11.ditherlauncher.apps.LinuxKind
-import dev.sifi11.ditherlauncher.apps.LinuxPackage
-import dev.sifi11.ditherlauncher.apps.PackageStatus
+import dev.sifi11.ditherlauncher.agents.AgentSessions
+import dev.sifi11.ditherlauncher.agents.Run
+import dev.sifi11.ditherlauncher.apps.AppEntry
+import dev.sifi11.ditherlauncher.home.Card
+import dev.sifi11.ditherlauncher.linux.LinuxState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+
+private val suggestions = listOf(
+    "Make a small website about my day and open it",
+    "Put a card on my Agents page with a tip for using Linux",
+    "Install htop and tell me what's using the most memory",
+    "Write a Python script that renames photos by date",
+)
 
 @Composable
-fun AgentsScreen(app: DitherApp, navigator: Navigator) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var open by remember { mutableStateOf<AgentSpec?>(null) }
-    val list = rememberLazyListState()
-    LaunchedEffect(Unit) {
-        app.agents.refresh()
-        app.store.refresh()
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp)) {
-            Text(if (tab == 0) "Agents" else "Linux apps", style = Dither.type.display, color = Dither.colors.text)
-            Text(
-                if (tab == 0) "Coding agents that live in Ubuntu on this phone. One tap installs one."
-                else "Programs for the Linux display and the terminal. One tap installs one.",
-                style = Dither.type.body,
-                color = Dither.colors.textSecondary,
-            )
-        }
-        SegmentedTabs(listOf("Agents", "Linux apps"), tab, { tab = it })
-        if (!app.linux.ready) {
-            Text(
-                "These install once Ubuntu is set up. Agents you pick now are installed when it's ready.",
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                style = Dither.type.small,
-                color = Dither.colors.textTertiary,
-            )
-        }
-        if (tab == 0) {
-            LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = NavClearance + 16.dp)) {
-                items(app.agents.catalog, key = { it.id }) { spec ->
-                    Column {
-                        AgentRow(app, spec) { open = spec }
-                        if (app.agents.status[spec.id] is AgentStatus.Installed) AgentUsage(app, spec) { open = spec }
-                    }
-                }
-            }
-        } else {
-            LinuxApps(app)
-        }
-    }
-    open?.let { spec -> AgentSheet(app, spec) { open = null } }
-}
-
-@Composable
-private fun AgentRow(app: DitherApp, spec: AgentSpec, onOpen: () -> Unit) {
-    val status = app.agents.status[spec.id] ?: AgentStatus.NotInstalled
-    val pending = spec.id in app.settings.list(app.settings.pendingAgents)
-    ListRow(
-        spec.name,
-        supporting = when (status) {
-            is AgentStatus.Installed -> listOfNotNull(spec.vendor, status.version).joinToString(" · ")
-            is AgentStatus.Working -> status.action + "…"
-            is AgentStatus.Failed -> "${status.action} failed: tap for details"
-            else -> if (pending) "Installs when Ubuntu is ready" else spec.summary
-        },
-        current = status is AgentStatus.Installed && app.settings.defaultAgent == spec.id,
-        onClick = onOpen,
-        leading = { AgentMark(spec, active = status is AgentStatus.Installed) },
-        trailing = {
-            Box(Modifier.padding(end = 12.dp), contentAlignment = Alignment.Center) {
-                when (status) {
-                    is AgentStatus.Working -> LoadingIndicator(size = 28.dp)
-                    is AgentStatus.Installed -> PillButton("Open", { app.sessions.open(spec.id) }, compact = true, style = PillStyle.Secondary)
-                    else -> if (pending) {
-                        PillButton("Queued", { app.settings.pendingAgents = app.settings.list(app.settings.pendingAgents).minus(spec.id).joinToString("\n") }, compact = true, style = PillStyle.Ghost)
-                    } else {
-                        PillButton("Install", {
-                            if (app.linux.ready) app.agents.install(spec.id)
-                            else app.settings.pendingAgents = (app.settings.list(app.settings.pendingAgents) + spec.id).distinct().joinToString("\n")
-                        }, compact = true, icon = Glyphs.Download)
-                    }
-                }
-            }
-        },
-    )
-}
-
-@Composable
-private fun AgentSheet(app: DitherApp, spec: AgentSpec, onDismiss: () -> Unit) {
+fun AgentsScreen(app: DitherApp, navigator: Navigator, drawer: DrawerState) {
     val colors = Dither.colors
-    val context = LocalContext.current
-    val status = app.agents.status[spec.id] ?: AgentStatus.NotInstalled
-    DitherSheet(onDismiss) { close ->
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AgentMark(spec, size = 52.dp, active = status is AgentStatus.Installed)
-                Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                    Text(spec.name, style = Dither.type.headline, color = colors.text)
-                    Text(
-                        listOfNotNull(spec.vendor, (status as? AgentStatus.Installed)?.version, if (spec.downloadMb > 0 && status !is AgentStatus.Installed) "about ${spec.downloadMb} MB" else null).joinToString(" · "),
-                        style = Dither.type.small, color = colors.textSecondary,
-                    )
-                }
-            }
-            Text(spec.summary, Modifier.padding(horizontal = 20.dp), style = Dither.type.body, color = colors.textSecondary)
-            val log = when (status) {
-                is AgentStatus.Working -> status.log
-                is AgentStatus.Failed -> status.log
-                else -> null
-            }
-            if (!log.isNullOrBlank()) LogBox(log, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-            Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when (status) {
-                    is AgentStatus.Installed -> {
-                        PillButton("Open", { close { app.sessions.open(spec.id) } }, icon = Glyphs.Terminal)
-                        PillButton("Sign in", { close { app.sessions.signIn(spec.id) } }, style = PillStyle.Secondary, icon = Glyphs.Key)
-                        if (app.settings.defaultAgent != spec.id) PillButton("Make default", { app.settings.defaultAgent = spec.id }, style = PillStyle.Secondary)
-                    }
-                    is AgentStatus.Working -> PillButton("Cancel", { app.agents.cancel(spec.id) }, style = PillStyle.Secondary)
-                    else -> PillButton(if (status is AgentStatus.Failed) "Try again" else "Install", { app.agents.install(spec.id) }, icon = Glyphs.Download, enabled = app.linux.ready)
-                }
-            }
-            if (status is AgentStatus.Installed) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton("Update", { app.agents.update(spec.id) }, style = PillStyle.Ghost, compact = true)
-                    PillButton("Remove", { app.agents.uninstall(spec.id) }, style = PillStyle.Danger, compact = true)
-                }
-            }
-            if (status is AgentStatus.Installed && spec.usage != null) {
-                SectionHeader("Usage")
-                UsageDetail(app, spec)
-            }
-            if (spec.login.hint.isNotBlank()) {
-                SectionHeader("Signing in")
-                Text(spec.login.hint, Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = colors.textSecondary)
-                if (spec.login.env.isNotEmpty()) {
-                    Text(
-                        "Or put ${spec.login.env.joinToString(" or ")} in Settings > Agents > Keys and environment.",
-                        Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = Dither.type.small, color = colors.textTertiary,
-                    )
-                }
-            }
-            if (spec.homepage.isNotBlank()) {
-                ListRow("Website", supporting = spec.homepage, onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spec.homepage))) }
-                })
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-fun LogBox(text: String, modifier: Modifier = Modifier) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(text) { scroll.scrollTo(scroll.maxValue) }
-    Box(
-        modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(14.dp)).background(Dither.colors.surface)
-            .verticalScroll(scroll).padding(12.dp),
-    ) {
-        Text(text.takeLast(4000), style = Dither.type.mono, color = Dither.colors.textSecondary)
-    }
-}
-
-@Composable
-private fun LinuxApps(app: DitherApp) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var snaps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var log by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val linuxState by app.linux.state.collectAsState()
+    var prompt by app.drafts.home
+    var picker by remember { mutableStateOf(false) }
+    var usage by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
-    LaunchedEffect(query) {
-        if (query.length < 2 || !app.linux.ready) {
-            results = null
-            snaps = null
-            return@LaunchedEffect
+    val appearance = rememberAppearance()
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+    fun send(text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        if (t.startsWith("$")) {
+            val script = t.removePrefix("$").trim()
+            app.terminals.showScript(script, script.take(24))
+            prompt = ""
+            return
         }
-        delay(400)
-        results = null
-        snaps = null
-        // Ubuntu's archive answers from disk at once; the Snap Store needs the network, so it can't hold the list up.
-        launch { snaps = app.store.searchSnaps(query) }
-        results = app.store.search(query)
-    }
-    fun open(target: suspend () -> LaunchTarget?, name: String) {
-        scope.launch {
-            val found = target()
-            if (found == null) UiBus.send(UiEvent.Toast("$name has nothing to open: it's a library or a background service"))
-            else app.openPackage(found)
-        }
-    }
-    LazyColumn(Modifier.fillMaxSize().ditherScrollEdges(list), list, contentPadding = PaddingValues(bottom = NavClearance + 16.dp)) {
-        item {
-            DitherTextField(query, { query = it }, "Search Ubuntu packages and snaps", Modifier.fillMaxWidth().padding(16.dp, 8.dp), leading = Icons.Rounded.Search)
-        }
-        val found = results
-        if (found != null) {
-            item { SectionHeader("Ubuntu packages", count = found.size.toString()) }
-            items(found, key = { "apt-${it.first}" }) { (name, summary) ->
-                val status = app.store.aptStatus(name)
-                ListRow(
-                    name, supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else summary,
-                    trailing = { PackageButton(status, { app.store.installApt(name) }, { open({ app.store.launchTarget(name, snap = false) }, name) }) { log = it } },
-                )
+        when (app.sessions.slash(t)) {
+            AgentSessions.Slash.Handled -> {
+                prompt = ""
+                return
             }
-            item(key = "h-snaps") { SectionHeader("Snaps", count = snaps?.size?.toString()) }
-            val foundSnaps = snaps
-            if (foundSnaps == null) {
-                item(key = "snaps-loading") { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { LoadingIndicator(size = 28.dp) } }
-            } else if (foundSnaps.isEmpty()) {
-                item(key = "snaps-none") {
-                    Text("No snaps found, or the Snap Store can't be reached.", Modifier.padding(horizontal = 20.dp), style = Dither.type.small, color = Dither.colors.textTertiary)
+            AgentSessions.Slash.Refused -> return
+            AgentSessions.Slash.ForAgent -> {}
+        }
+        val agent = app.sessions.current?.id
+        if (agent == null) {
+            UiBus.send(UiEvent.Toast(if (app.linux.ready) "Install an agent first" else "Ubuntu is still setting up"))
+            navigator.download(DownloadTab.Agents)
+            return
+        }
+        app.settings.defaultAgent = agent
+        val run = app.runs.start(agent, t)
+        prompt = ""
+        navigator.push(Route.Task(run.id))
+    }
+
+    val dockArea = with(LocalDensity.current) { 220.dp.toPx() }
+    var height by remember { mutableIntStateOf(0) }
+    // A prompt left unsent mustn't keep the dock and drawer away: only typing, or the slash menu, does.
+    val typing = imeVisible || prompt.startsWith("/")
+    // A swipe up opens the drawer, except where it would scroll tasks and cards that don't fit, or while typing.
+    val pull = Modifier.onSizeChanged { height = it.height }
+        .pullsUp(drawer) { at -> !typing && (!list.canScrollForward || at.y > height - dockArea) }
+    Box(Modifier.fillMaxSize().then(pull)) {
+        Box(Modifier.fillMaxWidth().height(340.dp)) {
+            DitherBackdrop(rememberSyntheticArt("dither-home-${app.settings.palette}"), drifting = rememberDrift())
+        }
+        LazyColumn(
+            Modifier.fillMaxSize().ditherScrollEdges(list),
+            list,
+            contentPadding = PaddingValues(bottom = 220.dp),
+        ) {
+            item(key = "header") { Header(app, navigator) { usage = true } }
+            if (linuxState != LinuxState.Ready) item(key = "linux") { LinuxCard(app, linuxState) }
+            val active = app.runs.active
+            if (active.isNotEmpty()) {
+                item(key = "working") { SectionHeader("Working", count = active.size.toString()) }
+                items(active, key = { "a-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
+            }
+            if (app.cards.all.isNotEmpty()) {
+                item(key = "cards") { SectionHeader("From your agents") }
+                items(app.cards.all, key = { "c-${it.id}" }) { card -> CardView(app, card, Modifier.appear(appearance, card.id)) }
+            }
+            val recent = app.runs.all.filter { !it.running }.take(4)
+            if (recent.isNotEmpty()) {
+                item(key = "recent") {
+                    SectionHeader("Recent tasks", actionLabel = if (app.runs.all.size > 4) "See all" else null, onAction = { navigator.push(Route.Tasks) })
+                }
+                items(recent, key = { "r-${it.id}" }) { run -> RunRow(app, run, Modifier.appear(appearance, run.id), besideTabs = true) { navigator.push(Route.Task(run.id)) } }
+            }
+            if (app.runs.all.isEmpty() && app.cards.all.isEmpty() && linuxState == LinuxState.Ready) {
+                item(key = "ideas") {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        Overline("Try asking")
+                        Spacer(Modifier.height(8.dp))
+                        suggestions.forEach { s ->
+                            Text(
+                                s,
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).tappable({ prompt = s }).padding(vertical = 10.dp, horizontal = 4.dp),
+                                style = Dither.type.body,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
                 }
             }
-            items(foundSnaps.orEmpty(), key = { "snap-${it.first}" }) { (name, summary) ->
-                val status = app.store.snapStatus(name)
-                ListRow(
-                    name, supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else summary,
-                    leading = { Icon(Glyphs.Download, "Snap") },
-                    trailing = { PackageButton(status, { app.store.installSnap(name) }, { open({ app.store.launchTarget(name, snap = true) }, name) }) { log = it } },
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()
+                .padding(bottom = if (imeVisible) 8.dp else NavSpace),
+        ) {
+            if (prompt.isBlank() || !typing) Dock(app)
+            if (prompt.startsWith("/")) SlashMenu(app, app.sessions.current, null, prompt, onFill = { prompt = it }, onRun = { send(it) })
+            else Matches(app, prompt) { prompt = "" }
+            Composer(app, prompt, { prompt = it }, onPick = { picker = true }, onSend = { send(prompt) })
+        }
+    }
+
+    if (picker) AgentPicker(app, navigator, prompt, onSent = { prompt = "" }) { picker = false }
+    if (usage) UsageSheet(app) { usage = false }
+}
+
+/**
+ * Whether the backdrop drifts: for a little while each time the page comes forward, then it
+ * rests. Drifting redraws it some 20 times a second, which adds up on the screen a phone is left on.
+ */
+@Composable
+private fun rememberDrift(): Boolean {
+    val owner = LocalLifecycleOwner.current
+    val power = LocalContext.current.getSystemService(PowerManager::class.java)
+    var drifting by remember { mutableStateOf(false) }
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (power.isPowerSaveMode) return@repeatOnLifecycle
+            drifting = true
+            try {
+                delay(DRIFT_MILLIS)
+            } finally {
+                drifting = false
+            }
+        }
+    }
+    return drifting
+}
+
+private const val DRIFT_MILLIS = 10_000L
+
+@Composable
+private fun Header(app: DitherApp, navigator: Navigator, onUsage: () -> Unit) {
+    val colors = Dither.colors
+    val owner = LocalLifecycleOwner.current
+    val now by produceState(System.currentTimeMillis(), owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(60_000 - value % 60_000)
+            }
+        }
+    }
+    val context = LocalContext.current
+    val battery = remember(now) {
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let {
+            val level = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            if (level >= 0) "$level%" else null
+        }
+    }
+    Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Overline(listOfNotNull(SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(now)), battery).joinToString("  ·  "), Modifier.weight(1f))
+            CircleIconButton(Icons.Rounded.Settings, "Settings", { navigator.push(Route.Settings) })
+        }
+        if (app.settings.showClock) {
+            Text(
+                SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", Locale.getDefault()).format(Date(now)),
+                style = Dither.type.monoLarge.copy(fontSize = Dither.type.monoLarge.fontSize * 1.5f, lineHeight = Dither.type.monoLarge.lineHeight * 1.5f),
+                color = colors.text,
+            )
+        }
+        val working = app.runs.active.size
+        val installed = app.agents.installedAgents.size
+        Text(
+            when {
+                working > 0 -> "$working agent${if (working > 1) "s" else ""} working"
+                installed == 0 && app.linux.ready -> "No agents yet. Install one from Download."
+                installed > 0 -> "$installed agent${if (installed > 1) "s" else ""} ready"
+                else -> "Setting up Ubuntu"
+            },
+            style = Dither.type.small,
+            color = colors.textSecondary,
+        )
+        if (app.settings.showUsage) HomeUsage(app, onUsage)
+    }
+}
+
+@Composable
+private fun LinuxCard(app: DitherApp, state: LinuxState) {
+    val colors = Dither.colors
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(colors.raised).border(1.dp, colors.hairline, RoundedCornerShape(22.dp)).padding(16.dp),
+    ) {
+        when (state) {
+            is LinuxState.Working -> {
+                Text(state.step, style = Dither.type.bodyStrong, color = colors.text)
+                if (state.detail.isNotEmpty()) Text(state.detail, style = Dither.type.mono, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                DitherProgressBar({ state.fraction ?: 0f }, Modifier.fillMaxWidth(), indeterminate = state.fraction == null)
+            }
+            is LinuxState.Failed -> {
+                Text("${state.step} didn't finish", style = Dither.type.bodyStrong, color = colors.text)
+                Text(state.message, style = Dither.type.small, color = colors.textSecondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(10.dp))
+                PillButton("Try again", { app.linux.install() }, compact = true)
+            }
+            else -> {
+                Text("Ubuntu isn't installed", style = Dither.type.bodyStrong, color = colors.text)
+                Text("Agents, the terminal and Linux apps run in it.", style = Dither.type.small, color = colors.textSecondary)
+                Spacer(Modifier.height(10.dp))
+                PillButton("Set up Ubuntu", { app.linux.install() }, compact = true)
+            }
+        }
+    }
+}
+
+/** [besideTabs] leaves swipes towards the next tab to the tabs, so that only the other way deletes. */
+@Composable
+fun RunRow(app: DitherApp, run: Run, modifier: Modifier = Modifier, besideTabs: Boolean = false, onClick: () -> Unit) {
+    val spec = app.agents.spec(run.agentId)
+    val last = (if (run.running) run.live.lastOrNull { it.text.isNotBlank() }?.text else run.turns.lastOrNull()?.output).orEmpty()
+        .lineSequence().lastOrNull { it.isNotBlank() }?.trim()
+    // Deleting a working task would stop its agent, which can't be undone.
+    SwipeToDelete({ deleteWithUndo(app, run) }, modifier, enabled = !run.running, oneWay = besideTabs) {
+        ListRow(
+            run.title,
+            // The swipe, for screen readers.
+            if (run.running) Modifier else Modifier.semantics {
+                customActions = listOf(CustomAccessibilityAction("Delete task") { deleteWithUndo(app, run); true })
+            },
+            supporting = when {
+                run.running -> last ?: "${spec?.name ?: run.agentId} is starting…"
+                run.failed -> "Stopped · ${last ?: "no output"}"
+                else -> last ?: "Done"
+            },
+            meta = if (run.running) null else ago(run.updated),
+            current = run.running,
+            onClick = onClick,
+            leading = { AgentMark(spec, size = 40.dp, active = run.running) },
+            trailing = if (run.running) ({ RunningMark(Modifier.padding(end = 14.dp)) }) else null,
+        )
+    }
+}
+
+/** Deletes a task and its unsent reply, and offers to bring both back. */
+private fun deleteWithUndo(app: DitherApp, run: Run) {
+    var draft by app.drafts.task(run.id)
+    val unsent = draft
+    draft = ""
+    val restore = app.runs.delete(run)
+    UiBus.send(UiEvent.Toast("Task deleted", "Undo") {
+        restore()
+        draft = unsent
+    })
+}
+
+@Composable
+private fun CardView(app: DitherApp, card: Card, modifier: Modifier) {
+    val colors = Dither.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(shape)
+            .background(colors.raised).border(1.dp, colors.hairline, shape).padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(card.title, Modifier.weight(1f), style = Dither.type.bodyStrong, color = colors.text)
+            if (card.refresh != null) {
+                CircleIconButton(Icons.Rounded.Refresh, "Refresh card", { app.refreshCard(card) }, size = CircleSize.S, enabled = card.id !in app.cards.refreshing)
+            }
+            CircleIconButton(Icons.Rounded.Close, "Remove card", { app.cards.remove(card.id) }, size = CircleSize.S)
+        }
+        if (card.body.isNotBlank()) Text(card.body, Modifier.padding(end = 8.dp), style = Dither.type.body, color = colors.textSecondary)
+        card.links.forEach { link ->
+            Text(
+                link.text,
+                Modifier.fillMaxWidth().padding(end = 8.dp).clip(RoundedCornerShape(10.dp))
+                    .tappable({ app.openLink(link.url) }, onClickLabel = "Open link").padding(vertical = 8.dp),
+                style = Dither.type.body, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        card.progress?.let { p ->
+            Spacer(Modifier.height(10.dp))
+            DitherProgressBar({ p }, Modifier.fillMaxWidth().padding(end = 8.dp))
+        }
+        if (card.actionLabel != null && (card.actionUrl != null || card.actionRun != null || card.actionPrompt != null)) {
+            Spacer(Modifier.height(10.dp))
+            PillButton(card.actionLabel, { app.cardAction(card) }, compact = true, style = PillStyle.Secondary)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Dock(app: DitherApp) {
+    val pinned = app.settings.list(app.settings.dock).mapNotNull { app.apps.find(it) }
+    if (pinned.isEmpty()) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        pinned.take(5).forEach { entry ->
+            Box(
+                Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                    onClick = { app.openApp(entry) },
+                    onLongClick = { app.settings.dock = app.settings.list(app.settings.dock).minus(entry.key).joinToString("\n") },
+                    onClickLabel = "Open ${entry.label}",
+                    onLongClickLabel = "Remove from dock",
+                ).padding(6.dp),
+            ) { AppIcon(app, entry, size = 50.dp) }
+        }
+    }
+}
+
+@Composable
+private fun Matches(app: DitherApp, prompt: String, clear: () -> Unit) {
+    val q = prompt.trim()
+    if (q.isEmpty()) return
+    val matches = if (q.startsWith("$")) emptyList() else app.apps.search(q).take(4)
+    if (matches.isEmpty() && !q.startsWith("$")) return
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (q.startsWith("$")) {
+            DitherChip("Run in a terminal", false, {}, icon = Glyphs.Terminal)
+        }
+        matches.forEach { entry ->
+            DitherChip("Open ${entry.label}", false, {
+                app.openApp(entry)
+                clear()
+            }, icon = if (entry is AppEntry.Linux) Glyphs.Display else null)
+        }
+    }
+}
+
+@Composable
+private fun Composer(app: DitherApp, prompt: String, onChange: (String) -> Unit, onPick: () -> Unit, onSend: () -> Unit) {
+    val colors = Dither.colors
+    val spec = app.sessions.current
+    val shape = RoundedCornerShape(28.dp)
+    Row(
+        Modifier.padding(horizontal = 16.dp).widthIn(max = 560.dp).fillMaxWidth()
+            .clip(shape).background(colors.raised).border(1.dp, colors.hairlineStrong, shape).padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.clip(RoundedCornerShape(20.dp)).tappable(onPick, onClickLabel = "Choose agent").padding(4.dp)) {
+            AgentMark(spec, size = 38.dp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
+            if (prompt.isEmpty()) {
+                Text(
+                    if (spec != null) "Ask ${spec.name}…" else "Search apps, or set up an agent",
+                    style = Dither.type.body, color = colors.textTertiary, maxLines = 1,
                 )
             }
-        } else {
-            LinuxKind.entries.forEach { kind ->
-                val packages = app.store.catalog.filter { it.kind == kind }
-                item(key = "h-$kind") {
-                    SectionHeader(when (kind) { LinuxKind.Gui -> "On the Linux display"; LinuxKind.Tui -> "In the terminal"; LinuxKind.Dev -> "For building things" })
-                }
-                items(packages, key = { it.id }) { pkg -> PackageRow(app, pkg, { open({ app.store.launchTarget(pkg) }, pkg.name) }) { log = it } }
-            }
+            PromptField(
+                prompt,
+                onChange,
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                maxLines = 5,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+            )
         }
-    }
-    log?.let { text ->
-        DitherSheet({ log = null }) {
-            Text("Install log", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
-            LogBox(text, Modifier.padding(16.dp))
-            Spacer(Modifier.height(12.dp))
-        }
+        Spacer(Modifier.width(6.dp))
+        CircleIconButton(Glyphs.Send, "Send to agent", onSend, style = if (prompt.isBlank()) CircleStyle.Ghost else CircleStyle.Filled, enabled = prompt.isNotBlank())
     }
 }
 
 @Composable
-private fun PackageRow(app: DitherApp, pkg: LinuxPackage, open: () -> Unit, showLog: (String) -> Unit) {
-    val status = app.store.status[pkg.id]
-    ListRow(
-        pkg.name,
-        supporting = if (status is PackageStatus.Failed) "Didn't install: tap Log" else pkg.summary,
-        onClick = if (status == PackageStatus.Installed) open else null,
-        leading = { Icon(if (pkg.kind == LinuxKind.Gui) Glyphs.Display else Glyphs.Terminal, pkg.name) },
-        trailing = { PackageButton(status, { app.store.install(pkg) }, open, showLog) },
-    )
-}
-
-@Composable
-private fun Icon(glyph: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Box(Modifier.padding(start = 8.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(Dither.colors.raised), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Icon(glyph, label, Modifier.size(20.dp), tint = Dither.colors.textSecondary)
-    }
-}
-
-@Composable
-private fun PackageButton(status: PackageStatus?, install: () -> Unit, open: () -> Unit, showLog: (String) -> Unit) {
-    Box(Modifier.padding(end = 12.dp)) {
-        when (status) {
-            is PackageStatus.Working -> Box(Modifier.clip(RoundedCornerShape(20.dp)).padding(4.dp)) {
-                PillButton("Log", { showLog(status.log) }, compact = true, style = PillStyle.Ghost, loading = true)
-            }
-            PackageStatus.Installed -> PillButton("Open", open, compact = true, style = PillStyle.Secondary)
-            is PackageStatus.Failed -> PillButton("Log", { showLog(status.log) }, compact = true, style = PillStyle.Danger)
-            else -> PillButton("Install", install, compact = true, style = PillStyle.Secondary)
+private fun AgentPicker(app: DitherApp, navigator: Navigator, prompt: String, onSent: () -> Unit, onDismiss: () -> Unit) {
+    val colors = Dither.colors
+    DitherSheet(onDismiss) { close ->
+        Text("Who should do it?", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = Dither.type.headline)
+        val installed = app.agents.installedAgents
+        if (installed.isEmpty()) {
+            Text("No agents are installed yet.", Modifier.padding(horizontal = 20.dp), style = Dither.type.body, color = colors.textSecondary)
         }
+        installed.forEach { spec ->
+            ListRow(
+                spec.name,
+                supporting = spec.vendor,
+                current = spec.id == app.settings.defaultAgent,
+                onClick = { close { app.settings.defaultAgent = spec.id } },
+                leading = { AgentMark(spec, size = 36.dp, active = spec.id == app.settings.defaultAgent) },
+                trailing = {
+                    CircleIconButton(Glyphs.Terminal, "Open ${spec.name} in a terminal", {
+                        close {
+                            app.sessions.open(spec.id, prompt.ifBlank { null })
+                            // Agents that can't be started with a prompt didn't get it, so it stays.
+                            if (spec.interactivePrompt != null) onSent()
+                        }
+                    })
+                },
+            )
+        }
+        ListRow(
+            "Act without asking",
+            supporting = "Agents edit files and run commands in Ubuntu on their own",
+            onClick = { app.settings.autoApprove = !app.settings.autoApprove },
+            trailing = { DitherSwitch(app.settings.autoApprove, null, Modifier.padding(end = 12.dp)) },
+        )
+        ListRow("Install more agents", leading = { Icon(Glyphs.Download, null, Modifier.padding(start = 8.dp).size(22.dp), tint = colors.textSecondary) }, onClick = { close { navigator.download(DownloadTab.Agents) } })
+        Spacer(Modifier.height(12.dp))
     }
 }

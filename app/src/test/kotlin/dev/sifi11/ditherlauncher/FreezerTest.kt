@@ -55,6 +55,15 @@ class FreezerTest {
         assertEquals(Pause.Nothing, wanted(visible = true))
     }
 
+    @Test fun recognisesAiAppsThatShipTheirOwnRuntime() {
+        val bins = setOf("t3", "hermes")
+        assertTrue(Freezer.runsAgent(listOf("/home/dither/.t3/runtime/versions/0.1.18/t3", "serve"), bins))
+        assertTrue(Freezer.runsAgent(listOf("/home/dither/.hermes/installs/3de2/environments/9041/venv/bin/python", "-c", "import sys"), bins))
+        // Editing its settings isn't running it.
+        assertFalse(Freezer.runsAgent(listOf("vim", "/home/dither/.hermes/config.yaml"), bins))
+        assertFalse(Freezer.runsAgent(listOf("/usr/bin/python3", "-c", "import sys"), bins))
+    }
+
     @Test fun recognisesAgentsRunDirectlyOrThroughAnInterpreter() {
         val bins = setOf("claude", "codex", "cursor-agent")
         assertTrue(Freezer.runsAgent(listOf("claude", "--resume"), bins))

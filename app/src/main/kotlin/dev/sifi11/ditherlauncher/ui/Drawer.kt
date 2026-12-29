@@ -218,9 +218,9 @@ private fun DrawerContent(app: DitherApp, navigator: Navigator, drawer: DrawerSt
                 } else if (filter == 2) {
                     EmptyState(
                         Illustration.Stack, "No Linux apps yet",
-                        if (app.linux.ready) "Install some from Agents > Linux apps, or ask an agent to." else "Linux apps appear here once Ubuntu is set up.",
+                        if (app.linux.ready) "Install some from Download > Linux apps, or ask an agent to." else "Linux apps appear here once Ubuntu is set up.",
                         actionLabel = if (app.linux.ready) "Get Linux apps" else null,
-                        onAction = { navigator.tab(Route.Agents) },
+                        onAction = { navigator.download(DownloadTab.LinuxApps) },
                     )
                 }
             }

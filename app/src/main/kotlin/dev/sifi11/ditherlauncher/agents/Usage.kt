@@ -259,7 +259,7 @@ class Usage(context: Context, private val linux: Linux, private val agents: Agen
     private val file = File(context.filesDir, "spend.json")
     private val ledger = SpendLedger(runCatching { file.readText() }.getOrDefault(""))
     private val asked = HashMap<String, Long>()
-    /** The Agents page asks everyone at once, and a phone can't start nine agents together. */
+    /** The Download page asks everyone at once, and a phone can't start nine agents together. */
     private val turns = Semaphore(2)
 
     /** The last report from each agent, with the launcher's own count filled in where the agent has none. */

@@ -13,6 +13,8 @@ import dev.sifi11.ditherlauncher.agents.AgentTurns
 import dev.sifi11.ditherlauncher.agents.Agents
 import dev.sifi11.ditherlauncher.agents.Runs
 import dev.sifi11.ditherlauncher.agents.Usage
+import dev.sifi11.ditherlauncher.apps.AiApps
+import dev.sifi11.ditherlauncher.apps.AiCatalog
 import dev.sifi11.ditherlauncher.apps.AppEntry
 import dev.sifi11.ditherlauncher.apps.Apps
 import dev.sifi11.ditherlauncher.apps.DesktopEntries
@@ -55,13 +57,14 @@ class DitherApp : Application() {
     lateinit var usage: Usage private set
     lateinit var runs: Runs private set
     lateinit var apps: Apps private set
-    /** The Apps page. */
+    /** The Home page. */
     lateinit var page: Page private set
     lateinit var widgets: Widgets private set
     lateinit var saver: PowerSaver private set
     lateinit var cards: Cards private set
     lateinit var store: dev.sifi11.ditherlauncher.apps.LinuxStore private set
     lateinit var terminals: Terminals private set
+    lateinit var aiApps: AiApps private set
     lateinit var sessions: AgentSessions private set
     lateinit var display: Display private set
     lateinit var appWindows: AppWindows private set
@@ -100,6 +103,7 @@ class DitherApp : Application() {
         cards = Cards(this)
         store = dev.sifi11.ditherlauncher.apps.LinuxStore(linux, apps, scope)
         terminals = Terminals(this, linux) { saver.on }
+        aiApps = AiApps(this, linux, store, terminals, scope, ::openLink)
         sessions = AgentSessions(this, linux, agents, runs, terminals, settings)
         display = Display(this, linux, scope) { saver.on }
         appWindows = AppWindows(this, display, apps, settings, scope)
@@ -107,7 +111,8 @@ class DitherApp : Application() {
             this, scope, { settings.pauseWhenScreenOff }, { saver.on }, visible,
             terminals = { terminals.pids() },
             display = { display.pids() },
-            agents = { agents.catalog.map { it.bin } },
+            // T3 Code and Hermes run agents of their own.
+            agents = { agents.catalog.map { it.bin } + AiCatalog.all.map { it.bin } },
         )
         freezer.start()
         saver.start {
@@ -130,6 +135,7 @@ class DitherApp : Application() {
                     agents.refresh()
                     refreshUsage()
                     store.refresh()
+                    aiApps.refresh()
                     apps.reloadLinux()
                     installPendingAgents()
                 }
@@ -216,7 +222,7 @@ class DitherApp : Application() {
         }
     }
 
-    /** Brings the home screen's usage line up to date, now and then. */
+    /** Brings the Agents page's usage line up to date, now and then. */
     fun refreshUsage() {
         if (settings.showUsage) sessions.current?.let { usage.refresh(it, maxAge = 60 * 60_000L) }
     }

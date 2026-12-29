@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
 /** The screens in the bottom nav, side by side in this order. */
-val tabs = listOf(Route.Home, Route.Apps, Route.Agents, Route.Terminal)
+val tabs = listOf(Route.Agents, Route.Home, Route.Download, Route.Terminal)
 
 /** What a finger is doing in the terminal that a sideways move shouldn't turn into a swipe to another tab. */
 @Stable
@@ -102,9 +102,9 @@ fun Tabs(app: DitherApp, navigator: Navigator, drawer: DrawerState, pager: Pager
     ) { page ->
         Box(Modifier.fillMaxSize()) {
             when (tabs[page]) {
-                Route.Home -> HomeScreen(app, navigator, drawer)
-                Route.Apps -> AppsScreen(app, drawer)
-                Route.Agents -> AgentsScreen(app, navigator)
+                Route.Agents -> AgentsScreen(app, navigator, drawer)
+                Route.Home -> HomeScreen(app, drawer)
+                Route.Download -> DownloadScreen(app, navigator)
                 // Its neighbour's swipes compose it too, which mustn't start a shell or take the focus.
                 else -> TerminalScreen(app, navigator, lock, active = navigator.current == Route.Terminal && pager.settledPage == page)
             }
