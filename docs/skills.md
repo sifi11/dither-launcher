@@ -9,10 +9,10 @@ Every skill is a folder in `~/.agents/skills` with a `SKILL.md` in it. That fold
 | Agent | How | Checked with |
 |---|---|---|
 | Codex, Copilot, Muse, Grok | Read `~/.agents/skills` | A test skill showed up in `codex debug prompt-input`, `copilot skill list`, `muse skills list` and `grok inspect` |
-| OpenCode | Reads it | Asked on its free model, it named the test skill |
+| OpenCode | Reads it | Asked on its free model, it named the test skill, and a `/name` task from the launcher read and followed it |
 | Pi | Reads it | Its own `docs/skills.md` |
 | Cursor | Reads it | The folder is in its code. Not signed in, so not seen working |
-| Claude Code | Links in `~/.claude/skills` | LINKS_CLAUDE |
+| Claude Code | Links in `~/.claude/skills` | With the links in place, `claude -p` listed the test skill as a skill and a command |
 | Antigravity | Links in `~/.gemini/config/skills` | [Its documentation](https://antigravity.google/docs/skills.md). Not signed in, so not seen working |
 
 An agent that needs links has `skillsLink` in `agents.json`. Links are made for installed agents when a skill or an agent changes and when the launcher comes forward. A skill the agent already has by the same name is left alone, and only links into `~/.agents/skills` are ever taken away.

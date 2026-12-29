@@ -8,14 +8,14 @@
 
 <table>
 <tr>
-<td><img src="docs/images/home.png" alt="Agents page with a card made by an agent"></td>
-<td><img src="docs/images/agents.png" alt="Agents on the Download page"></td>
+<td><img src="docs/images/agents.png" alt="Agents page with a card made by an agent"></td>
+<td><img src="docs/images/download.png" alt="Agents on the Download page"></td>
 <td><img src="docs/images/task.png" alt="A task an agent is working on"></td>
 </tr>
 <tr>
 <td><img src="docs/images/terminal.png" alt="Ubuntu terminal"></td>
 <td><img src="docs/images/display.png" alt="A Linux GUI app on the Linux display"></td>
-<td><img src="docs/images/apps.png" alt="Android and Linux apps in one drawer"></td>
+<td><img src="docs/images/home.png" alt="Android and Linux apps in one drawer"></td>
 </tr>
 </table>
 
