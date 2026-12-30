@@ -32,7 +32,8 @@ keep their own folder. Don't install skills from the internet unless the user as
 | `dither url <url>` | Opens a link on the phone (also what `xdg-open` and `$BROWSER` do here). Sign-in pages for CLIs open this way. |
 | `dither gui <command...>` | Starts a Linux GUI program and shows it. Each Linux app opens as its own app on the phone, with its own card in Recents. Plain `DISPLAY=:1 program &` works too: its window gets its own app as well. |
 | `dither term [command...]` | Opens a terminal tab, optionally running a command. |
-| `dither copy [text]` | Puts text (or stdin) on the phone's clipboard. |
+| `dither copy [text]` | Puts text (or stdin) on the phone's clipboard. `dither copy -` keeps stdin's last line break. |
+| `dither paste` | Prints the text the user last copied, on Android or in Linux. Read it only when the task calls for it. `xclip`, `xsel`, `wl-copy` and `wl-paste` work too, for text. |
 | `dither share <file>` | Opens Android's share sheet for a file. |
 | `dither theme [--palette slate\|graphite\|moss\|dune\|plum\|harbor\|rose\|cobalt\|citrus\|blossom\|bubblegum\|peach\|lilac\|mint\|butter] [--mode system\|light\|soft\|white\|dark\|black] [--dither 0..1]` | Changes the launcher's look. |
 | `dither ask <agent> "prompt"` | Hands a task to another agent; `--wait` prints its answer. `dither agents` lists agents. |

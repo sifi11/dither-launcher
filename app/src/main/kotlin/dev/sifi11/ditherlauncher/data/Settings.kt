@@ -43,6 +43,8 @@ class Settings(context: Context) : PageStore {
     var terminalTextSp by float("terminalTextSp", 13f)
     /** Linux GUI apps open as their own Android tasks, each with a card in Recents, instead of on the shared Linux display. */
     var linuxAppWindows by bool("linuxAppWindows", true)
+    /** Text copied on Android can be pasted in Linux, and the other way round. */
+    var clipboardSync by bool("clipboardSync", true)
     /** Terminals and Linux apps pause a minute after the screen goes off. With Android's Battery Saver on they do anyway. */
     var pauseWhenScreenOff by bool("pauseWhenScreenOff", false)
 

@@ -451,9 +451,29 @@ class RfbClientTest {
             assertTrue(got.poll(10, TimeUnit.SECONDS)!!.startsWith("caps"))
             assertEquals("flags 2000001", got.poll(10, TimeUnit.SECONDS))
             assertEquals("clip h\u00e9llo\nw\u00f6rld", it.events.until("clip"))
-            it.client.sendClipboard("a\nb\u20ac")
+            it.client.sendClipboard("a\r\nb\u20ac")
             assertEquals("notify 8000001", got.poll(10, TimeUnit.SECONDS))
             assertEquals("provide 10000001 a<crlf>b\u20ac\\0", got.poll(10, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun textSentBeforeTheServerSaysItTakesUnicodeIsOfferedAgain() {
+        val got = java.util.concurrent.LinkedBlockingQueue<String>()
+        val sent = java.util.concurrent.CountDownLatch(1)
+        session {
+            hello(4, 4)
+            check(sent.await(10, TimeUnit.SECONDS))
+            check(u8() == 6); bytes(3); got.add("legacy " + String(bytes(i.readInt()), Charsets.ISO_8859_1))
+            o.write(cat(3, 0, 0, 0, ByteBuffer.allocate(12).putInt(-8).putInt(CAPS_ALL).putInt(1 shl 20).array())); flush()
+            check(u8() == 6); bytes(3); i.readInt(); i.readInt(); i.readInt() // the client's own caps
+            check(u8() == 6); bytes(3); i.readInt(); got.add("notify ${Integer.toHexString(i.readInt())}")
+            while (true) u8()
+        }.use {
+            it.events.until("connected")
+            it.client.sendClipboard("\u20ac")
+            sent.countDown()
+            assertEquals("legacy ?", got.poll(10, TimeUnit.SECONDS))
+            assertEquals("notify 8000001", got.poll(10, TimeUnit.SECONDS))
         }
     }
 

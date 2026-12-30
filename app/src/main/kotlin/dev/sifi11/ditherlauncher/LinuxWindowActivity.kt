@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,8 +50,11 @@ import dev.sifi11.ditherlauncher.display.FramebufferView
 import dev.sifi11.ditherlauncher.display.WindowSlot
 import dev.sifi11.ditherlauncher.ui.BatterySaver
 import dev.sifi11.ditherlauncher.ui.DisplayKeys
+import dev.sifi11.ditherlauncher.ui.FloatingKeyboardButton
 import dev.sifi11.ditherlauncher.ui.Glyphs
 import dev.sifi11.ditherlauncher.ui.keyboardPadding
+import dev.sifi11.ditherlauncher.ui.keyboardUp
+import dev.sifi11.ditherlauncher.ui.rememberFloatingPlace
 
 /**
  * One Linux app as an Android app: its own task, with its name and icon in Recents. It shows the
@@ -85,6 +87,12 @@ class LinuxWindowActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         raise()
+    }
+
+    // Android lets the launcher read the clipboard only while one of its windows has the focus.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) app.clipboard.check()
     }
 
     override fun onDestroy() {
@@ -147,29 +155,27 @@ class LinuxWindowActivity : ComponentActivity() {
     @Composable
     private fun WindowScreen() {
         val s = app.settings
-        var sticky by remember { mutableIntStateOf(0) }
+        val typing = keyboardUp()
+        val keyboardButton = rememberFloatingPlace()
         var current by remember { mutableStateOf<FramebufferView?>(null) }
-        Column(Modifier.fillMaxSize().statusBarsPadding().keyboardPadding().navigationBarsPadding()) {
-            AndroidView(
-                factory = { FramebufferView(it, app.display).also { v -> view = v; current = v } },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                update = { v ->
-                    v.scale = s.displayScale
-                    v.trackpad = s.displayTrackpad
-                    v.onStickyChanged = { sticky++ }
-                },
-                onRelease = { v -> if (view === v) view = null },
-            )
-            Row(Modifier.fillMaxWidth().background(Dither.colors.surface), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                CircleIconButton(Glyphs.Keyboard, "Keyboard", { current?.toggleKeyboard() })
-                CircleIconButton(
-                    if (s.displayTrackpad) Glyphs.Trackpad else Glyphs.Touch,
-                    if (s.displayTrackpad) "Trackpad mode" else "Touch mode",
-                    { s.displayTrackpad = !s.displayTrackpad },
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().keyboardPadding().navigationBarsPadding()) {
+                AndroidView(
+                    factory = { FramebufferView(it, app.display).also { v -> view = v; current = v } },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    update = { v ->
+                        v.scale = s.displayScale
+                        v.trackpad = s.displayTrackpad
+                    },
+                    onRelease = { v -> if (view === v) view = null },
                 )
-                DisplayKeys(current, sticky, Modifier.weight(1f))
-                CircleIconButton(Icons.Rounded.Close, "Close window", { finishAndRemoveTask() })
+                if (typing) Row(Modifier.fillMaxWidth().background(Dither.colors.surface), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    CircleIconButton(Glyphs.Keyboard, "Keyboard", { current?.toggleKeyboard() })
+                    DisplayKeys(current, Modifier.weight(1f))
+                    CircleIconButton(Icons.Rounded.Close, "Close window", { finishAndRemoveTask() })
+                }
             }
+            if (!typing) FloatingKeyboardButton(keyboardButton) { current?.showKeyboard() }
         }
     }
 }

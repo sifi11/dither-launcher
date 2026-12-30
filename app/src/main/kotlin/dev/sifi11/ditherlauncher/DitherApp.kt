@@ -24,6 +24,8 @@ import dev.sifi11.ditherlauncher.apps.Page
 import dev.sifi11.ditherlauncher.apps.Widgets
 import dev.sifi11.ditherlauncher.bridge.Bridge
 import dev.sifi11.ditherlauncher.bridge.Commands
+import dev.sifi11.ditherlauncher.clipboard.AndroidClipboard
+import dev.sifi11.ditherlauncher.clipboard.ClipboardSync
 import dev.sifi11.ditherlauncher.data.Drafts
 import dev.sifi11.ditherlauncher.data.Settings
 import dev.sifi11.ditherlauncher.display.AppWindows
@@ -73,6 +75,7 @@ class DitherApp : Application() {
     lateinit var aiApps: AiApps private set
     lateinit var sessions: AgentSessions private set
     lateinit var display: Display private set
+    lateinit var clipboard: ClipboardSync private set
     lateinit var appWindows: AppWindows private set
     lateinit var freezer: Freezer private set
     lateinit var updates: Updates private set
@@ -117,7 +120,12 @@ class DitherApp : Application() {
         terminals = Terminals(this, linux) { saver.on }
         aiApps = AiApps(this, linux, store, terminals, scope, ::openLink)
         sessions = AgentSessions(this, linux, agents, runs, terminals, settings)
-        display = Display(this, linux, scope) { saver.on }
+        display = Display(linux, scope) { saver.on }
+        val phoneClipboard = AndroidClipboard(this)
+        clipboard = ClipboardSync(phoneClipboard, { settings.clipboardSync }) { display.client?.sendClipboard(it) }
+        phoneClipboard.onChange(clipboard::check)
+        display.onConnected = clipboard::displayStarted
+        display.onCopied = clipboard::fromDisplay
         appWindows = AppWindows(this, display, apps, settings, scope)
         freezer = Freezer(
             this, scope, { settings.pauseWhenScreenOff }, { saver.on }, visible,

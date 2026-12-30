@@ -1,7 +1,5 @@
 package dev.sifi11.ditherlauncher.bridge
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -54,6 +52,7 @@ class Commands(private val app: DitherApp) {
                 "card" -> onMain { card(rest) }
                 "cards" -> ok(onMain { app.cards.all.joinToString("\n") { "${it.id}\t${it.title}" } })
                 "copy" -> copy(rest)
+                "paste" -> onMain { paste() }
                 "share" -> share(rest.firstOrNull() ?: return usage("dither share <file>"), cwd)
                 "theme" -> onMain { theme(rest) }
                 "gui" -> gui(rest, cwd)
@@ -199,10 +198,12 @@ class Commands(private val app: DitherApp) {
 
     private fun copy(args: List<String>): BridgeReply {
         val text = args.joinToString(" ")
-        main.post {
-            app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("From Linux", text))
-        }
-        return ok("")
+        return if (onMain { app.clipboard.copy(text) }) ok("") else BridgeReply(500, "Android didn't take the text; it may be too long.")
+    }
+
+    private fun paste(): BridgeReply {
+        if (!app.settings.clipboardSync) return BridgeReply(403, "The clipboard sync is off (Settings > Linux > Sync clipboard).")
+        return app.clipboard.paste()?.let(::ok) ?: BridgeReply(404, "No text has been copied.")
     }
 
     private fun share(path: String, cwd: String): BridgeReply {
@@ -280,9 +281,9 @@ class Commands(private val app: DitherApp) {
     }
 
     companion object {
-        /** Commands that change something; the rest only read. */
         private val waking = setOf("open", "gui", "term", "terminal")
-        private val controlling = setOf("open", "url", "notify", "toast", "card", "copy", "share", "theme", "gui", "term", "terminal", "ask", "run", "home")
+        /** Commands that change something or see what the user copied; the rest only read the launcher's state. */
+        private val controlling = setOf("open", "url", "notify", "toast", "card", "copy", "paste", "share", "theme", "gui", "term", "terminal", "ask", "run", "home")
 
         val HELP = """
             dither: control Dither Launcher, the Android home screen this Ubuntu runs in.
@@ -300,6 +301,8 @@ class Commands(private val app: DitherApp) {
                                               add or update a card on the Agents page
               card <id> --remove              remove a card;  cards  lists them
               copy [text]                     copy text (or stdin) to the clipboard
+              copy -                          copy stdin as it is, last line break and all
+              paste                           print the clipboard's text
               share <file>                    share a file through Android
               theme [--palette P] [--mode M] [--dither 0..1]
                                               read or change the launcher's look

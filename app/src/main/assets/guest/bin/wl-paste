@@ -1,0 +1,24 @@
+#!/bin/bash
+# wl-paste for programs that expect Wayland, which isn't here: it prints the launcher's clipboard.
+[[ -n ${WAYLAND_DISPLAY:-} && -x /usr/bin/wl-paste ]] && exec /usr/bin/wl-paste "$@"
+selection=clipboard type= newline=1
+while (($#)); do
+    case $1 in
+        -p|--primary) selection=primary ;;
+        -n|--no-newline) newline= ;;
+        -l|--list-types) type=TARGETS newline= ;;
+        -t|--type) type=${2:-}; shift ;;
+        --type=*) type=${1#*=} ;;
+        -s|--seat) shift ;;
+        -w|--watch) echo "wl-paste: --watch needs Wayland" >&2; exit 1 ;;
+    esac
+    shift
+done
+case $type in
+    ''|text|text/plain*) type=UTF8_STRING ;;
+    TARGETS) ;;
+    *) newline= ;; # A picture, which a line break would spoil.
+esac
+xclip -selection "$selection" -t "$type" -o || exit 1
+[[ $newline ]] && echo
+exit 0

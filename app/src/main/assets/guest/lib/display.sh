@@ -16,9 +16,10 @@ touch ~/.Xauthority
 xauth -f ~/.Xauthority remove :1 >/dev/null 2>&1
 xauth -f ~/.Xauthority add :1 . "$(mcookie)"
 
+# SendPrimary=0: only text that is copied leaves the display, not everything that gets selected.
 Xvnc :1 -geometry "$geometry" -depth 24 -dpi "$dpi" -auth ~/.Xauthority \
     -rfbport -1 -rfbunixpath "$sock" -rfbunixmode 0600 -SecurityTypes None \
-    -AlwaysShared -FrameRate "$fps" -AcceptSetDesktopSize=1 -nolisten tcp -desktop "Dither" &
+    -SendPrimary=0 -MaxCutText 4194304 -AlwaysShared -FrameRate "$fps" -AcceptSetDesktopSize=1 -nolisten tcp -desktop "Dither" &
 server=$!
 for _ in $(seq 100); do
     [[ -S $sock ]] && break

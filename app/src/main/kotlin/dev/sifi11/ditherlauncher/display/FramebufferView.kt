@@ -18,6 +18,9 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.sifi11.rfb.RfbClient
 import dev.sifi11.rfb.RfbListener
 import kotlin.math.abs
@@ -44,9 +47,9 @@ class FramebufferView(context: Context, private val display: Display) : View(con
             field = value
             invalidate()
         }
-    /** Sticky modifiers from the on-screen key row, released after the next key. */
-    var stickyCtrl = false
-    var stickyAlt = false
+    /** Ctrl and Alt from the extra keys: they stay on until the next key. */
+    var stickyCtrl by mutableStateOf(false)
+    var stickyAlt by mutableStateOf(false)
 
     private val lock = Any()
     private var bitmap: Bitmap? = null
@@ -442,30 +445,21 @@ class FramebufferView(context: Context, private val display: Display) : View(con
         if (ctrl) c.key(CONTROL_L, false)
         stickyCtrl = false
         stickyAlt = false
-        onStickyChanged?.invoke()
     }
-
-    var onStickyChanged: (() -> Unit)? = null
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val keysym = keysym(keyCode, event) ?: return super.onKeyDown(keyCode, event)
         if (event.repeatCount == 0 && keysym in MODIFIERS) client?.key(keysym, true)
         else if (keysym in MODIFIERS) return true
-        else {
-            val c = client ?: return true
-            c.key(keysym, true)
-        }
+        // Enter and Backspace come this way from most keyboards, and letters from some.
+        else if (stickyCtrl || stickyAlt) tap(keysym)
+        else client?.key(keysym, true)
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val keysym = keysym(keyCode, event) ?: return super.onKeyUp(keyCode, event)
         client?.key(keysym, false)
-        if (keysym !in MODIFIERS && (stickyCtrl || stickyAlt)) {
-            stickyCtrl = false
-            stickyAlt = false
-            onStickyChanged?.invoke()
-        }
         return true
     }
 

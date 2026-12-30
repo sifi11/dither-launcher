@@ -46,6 +46,16 @@ _Avoid_: Plugin, extension, command
 A skill the user wrote, imported or put in Ubuntu themselves, rather than found on skills.sh.
 _Avoid_: Custom skill, local skill
 
+## Linux apps
+
+**Extra keys**:
+The keys a phone keyboard lacks, such as Ctrl, Esc and the arrows. For a Linux app they come and go with the phone's keyboard; in a terminal they are always there.
+_Avoid_: Top row, key row, toolbar
+
+**Clipboard sync**:
+Keeping the text last copied on Android and in Ubuntu the same. Text that is only selected isn't copied.
+_Avoid_: Clipboard sharing, shared clipboard
+
 ## Battery
 
 **Battery Saver**:
