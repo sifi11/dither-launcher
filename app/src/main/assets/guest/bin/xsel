@@ -1,0 +1,40 @@
+#!/bin/bash
+# xsel for the launcher's clipboard, whether or not xsel is installed or the Linux display is on.
+real=/usr/bin/xsel
+if [[ -x $real ]] && { [[ ${DISPLAY:-:1} != :1 && ${DISPLAY:-} != :1.0 ]] || /usr/local/lib/dither/display-on.sh; }; then
+    exec "$real" "$@"
+fi
+
+mode= selection=primary
+while (($#)); do
+    case $1 in
+        --output) mode=out ;;
+        --input) mode=in ;;
+        --clear|--delete) mode=clear ;;
+        --clipboard) selection=clipboard ;;
+        --primary|--secondary) selection=${1#--} ;;
+        --display|--selectionTimeout|--logfile) shift ;;
+        --append|--follow|--keep|--exchange) echo "xsel: $1 needs the real xsel and the Linux display" >&2; exit 1 ;;
+        --*) ;;
+        -*)
+            for ((i = 1; i < ${#1}; i++)); do
+                case ${1:i:1} in
+                    o) mode=out ;;
+                    i) mode=in ;;
+                    c|d) mode=clear ;;
+                    b) selection=clipboard ;;
+                    p) selection=primary ;;
+                    s) selection=secondary ;;
+                    t|l) shift; break ;;
+                    a|f|k|x) echo "xsel: -${1:i:1} needs the real xsel and the Linux display" >&2; exit 1 ;;
+                esac
+            done ;;
+    esac
+    shift
+done
+[[ $mode ]] || { [[ -t 0 ]] && mode=out || mode=in; }
+case $mode in
+    out) exec xclip -selection "$selection" -o ;;
+    in) exec xclip -selection "$selection" -i >/dev/null ;;
+    clear) exec xclip -selection "$selection" -i </dev/null >/dev/null ;;
+esac

@@ -6,17 +6,23 @@ if [[ ! -S $sock ]]; then
     echo "dither: the launcher isn't listening (is Dither Launcher running?)" >&2
     exit 69
 fi
-# `dither copy` with no text copies what's piped in.
-if [[ ${1:-} == copy && $# -eq 1 && ! -t 0 ]]; then
-    set -- copy "$(cat)"
+if [[ ${1:-} == copy && $# -eq 2 && $2 == - ]]; then
+    # `dither copy -` copies what's piped in as it is.
+    body=$(jq -Rsc '{args: ["copy", .]}')
+elif [[ ${1:-} == copy && $# -eq 1 && ! -t 0 ]]; then
+    # `dither copy` with no text does too, without the line breaks at the end.
+    body=$(jq -Rsc '{args: ["copy", sub("\n+$"; "")]}')
+else
+    body=$(jq -cn --arg cwd "$PWD" '{cwd: $cwd, args: $ARGS.positional}' --args -- "$@")
 fi
-body=$(jq -cn --arg cwd "$PWD" '{cwd: $cwd, args: $ARGS.positional}' --args -- "$@")
 # The body goes on stdin, so arguments never appear in a process list.
 out=$(curl -sS --unix-socket "$sock" -w '\n%{http_code}' -H 'Content-Type: application/json' \
-    --data-binary @- http://launcher/v1 <<<"$body") || exit 70
+    --data-binary @- http://launcher/v1 < <(printf '%s' "$body")) || exit 70
 code=${out##*$'\n'}
 text=${out%$'\n'*}
 if [[ $code == 200 ]]; then
+    # Copied text comes back exactly as it was.
+    [[ ${1:-} == paste ]] && { printf '%s' "$text"; exit 0; }
     [[ -n $text ]] && printf '%s\n' "$text"
     exit 0
 fi

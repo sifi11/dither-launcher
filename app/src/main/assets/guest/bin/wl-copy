@@ -1,0 +1,27 @@
+#!/bin/bash
+# wl-copy for programs that expect Wayland, which isn't here: it copies to the launcher's clipboard.
+[[ -n ${WAYLAND_DISPLAY:-} && -x /usr/bin/wl-copy ]] && exec /usr/bin/wl-copy "$@"
+selection=clipboard options=() clear=
+while (($#)); do
+    case $1 in
+        --) shift; break ;;
+        -p|--primary) selection=primary ;;
+        -n|--trim-newline) options+=(-rmlastnl) ;;
+        -c|--clear) clear=1 ;;
+        -t|--type) options+=(-t "${2:-}"); shift ;;
+        --type=*) options+=(-t "${1#*=}") ;;
+        -s|--seat) shift ;;
+        -?*) ;;
+        *) break ;;
+    esac
+    shift
+done
+# Text goes by the name every X program asks for.
+for i in "${!options[@]}"; do [[ ${options[i]} == text/plain* ]] && options[i]=UTF8_STRING; done
+if [[ $clear ]]; then
+    exec xclip -selection "$selection" -i </dev/null >/dev/null
+elif (($#)); then
+    printf '%s' "$*" | xclip -selection "$selection" "${options[@]}" -i >/dev/null
+else
+    exec xclip -selection "$selection" "${options[@]}" -i >/dev/null
+fi

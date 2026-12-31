@@ -1,20 +1,26 @@
 package dev.sifi11.ditherlauncher.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -24,19 +30,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import design.dither.components.CircleIconButton
@@ -53,6 +71,7 @@ import dev.sifi11.ditherlauncher.DitherApp
 import dev.sifi11.ditherlauncher.display.DisplayState
 import dev.sifi11.ditherlauncher.display.FramebufferView
 import dev.sifi11.ditherlauncher.display.LinuxWindow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
@@ -62,7 +81,6 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
     val colors = Dither.colors
     var view by remember { mutableStateOf<FramebufferView?>(null) }
     var windows by remember { mutableStateOf<List<LinuxWindow>?>(null) }
-    var sticky by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { if (state == DisplayState.Stopped && app.linux.ready) display.start() }
 
@@ -71,11 +89,6 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
             CircleIconButton(Glyphs.Home, "Home", { navigator.tab(Route.Agents) })
             Text("Linux display", Modifier.weight(1f).padding(start = 4.dp), style = Dither.type.bodyStrong, color = colors.text)
             CircleIconButton(Glyphs.Windows, "Windows", { scope.launch { windows = display.windows() } }, enabled = state == DisplayState.Running)
-            CircleIconButton(
-                if (app.settings.displayTrackpad) Glyphs.Trackpad else Glyphs.Touch,
-                if (app.settings.displayTrackpad) "Trackpad mode" else "Touch mode",
-                { app.settings.displayTrackpad = !app.settings.displayTrackpad },
-            )
             CircleIconButton(Glyphs.Keyboard, "Keyboard", { view?.toggleKeyboard() }, enabled = state == DisplayState.Running)
             CircleIconButton(Glyphs.Power, "Stop the display", { display.stop() }, enabled = state == DisplayState.Running)
         }
@@ -87,7 +100,6 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
                     update = { v ->
                         v.scale = app.settings.displayScale
                         v.trackpad = app.settings.displayTrackpad
-                        v.onStickyChanged = { sticky++ }
                     },
                 )
                 DisplayState.Starting -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -103,7 +115,7 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
                 )
             }
         }
-        if (state == DisplayState.Running) DisplayKeys(view, sticky)
+        if (state == DisplayState.Running && keyboardUp()) DisplayKeys(view)
     }
 
     windows?.let { list ->
@@ -129,10 +141,62 @@ fun DisplayScreen(app: DitherApp, navigator: Navigator) {
 @Composable
 internal fun Modifier.keyboardPadding(): Modifier = windowInsetsPadding(WindowInsets.imeAnimationTarget)
 
-/** The keys a phone keyboard lacks, for the Linux display and Linux app windows. */
+/**
+ * Whether the phone's keyboard is up or on its way, turning as soon as it starts to move, together with
+ * [keyboardPadding]: the display then changes size once, not again for the extra keys.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DisplayKeys(view: FramebufferView?, @Suppress("UNUSED_PARAMETER") sticky: Int, modifier: Modifier = Modifier.fillMaxWidth()) {
+internal fun keyboardUp(): Boolean {
+    val density = LocalDensity.current
+    val target = WindowInsets.imeAnimationTarget
+    val now = WindowInsets.ime
+    val visible by rememberUpdatedState(WindowInsets.isImeVisible)
+    // A floating keyboard is visible but takes no room.
+    val up by remember(density, target, now) { derivedStateOf { target.getBottom(density) > 0 || visible && now.getBottom(density) == 0 } }
+    return up
+}
+
+/** Where a [FloatingKeyboardButton] sits, as fractions of the room it has, so it stays on screen when that changes. */
+@Composable
+internal fun rememberFloatingPlace(): MutableState<Offset> =
+    rememberSaveable(saver = listSaver(save = { listOf(it.value.x, it.value.y) }, restore = { mutableStateOf(Offset(it[0], it[1])) })) { mutableStateOf(Offset(1f, 1f)) }
+
+/** The keyboard icon over a Linux app. It can be dragged off whatever it covers. */
+@Composable
+internal fun FloatingKeyboardButton(place: MutableState<Offset>, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
+        var size by remember { mutableStateOf(IntSize.Zero) }
+        val roomX = (constraints.maxWidth - size.width).coerceAtLeast(1)
+        val roomY = (constraints.maxHeight - size.height).coerceAtLeast(1)
+        CircleIconButton(
+            Glyphs.Keyboard, "Keyboard", onClick,
+            Modifier.offset { IntOffset((place.value.x * roomX).roundToInt(), (place.value.y * roomY).roundToInt()) }
+                .onSizeChanged { size = it }
+                .alpha(0.75f)
+                .pointerInput(roomX, roomY) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val at = place.value
+                        place.value = Offset((at.x + drag.x / roomX).coerceIn(0f, 1f), (at.y + drag.y / roomY).coerceIn(0f, 1f))
+                    }
+                },
+            style = CircleStyle.Tonal,
+        )
+    }
+}
+
+/** The keys a phone keyboard lacks, shown with it for the Linux display and Linux app windows. */
+@Composable
+internal fun DisplayKeys(view: FramebufferView?, modifier: Modifier = Modifier.fillMaxWidth()) {
     val colors = Dither.colors
+    // A Ctrl left on would otherwise wait, out of sight, for the first key typed next time.
+    DisposableEffect(view) {
+        onDispose {
+            view?.stickyCtrl = false
+            view?.stickyAlt = false
+        }
+    }
     val keys = listOf(
         "ESC" to FramebufferView.ESCAPE, "TAB" to FramebufferView.TAB, "CTRL" to -1, "ALT" to -2,
         "←" to FramebufferView.LEFT, "↓" to FramebufferView.DOWN, "↑" to FramebufferView.UP, "→" to FramebufferView.RIGHT,
@@ -154,7 +218,6 @@ internal fun DisplayKeys(view: FramebufferView?, @Suppress("UNUSED_PARAMETER") s
                             -2 -> v.stickyAlt = !v.stickyAlt
                             else -> v.tap(keysym)
                         }
-                        v.onStickyChanged?.invoke()
                     }, scale = 0.92f)
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 style = Dither.type.monoSmall,

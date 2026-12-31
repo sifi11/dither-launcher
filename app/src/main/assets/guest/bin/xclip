@@ -1,0 +1,46 @@
+#!/bin/bash
+# xclip, which also works while the Linux display is off: the launcher's clipboard then answers.
+# With the display on this is the real xclip, and the launcher syncs what it copies.
+real=/usr/bin/xclip
+if [[ -x $real ]] && { [[ ${DISPLAY:-:1} != :1 && ${DISPLAY:-} != :1.0 ]] || /usr/local/lib/dither/display-on.sh; }; then
+    exec "$real" "$@"
+fi
+
+mode=in selection=primary target= trim= files=()
+args=("$@")
+while (($#)); do
+    case $1 in
+        -o*) mode=out ;;
+        -i*) mode=in ;;
+        -sel*|-se) selection=${2:-}; shift ;;
+        -t*) target=${2:-}; shift ;;
+        -l*|-d*) shift ;;
+        -r*) trim=1 ;;
+        -h*|-vers*) [[ -x $real ]] && exec "$real" "${args[@]}"; exit 0 ;;
+        -?*) ;;
+        *) files+=("$1") ;;
+    esac
+    shift
+done
+
+case ${target,,} in
+    ''|string|utf8_string|text|text/plain*) ;;
+    targets) [[ $mode == out ]] && { dither paste >/dev/null || exit 1; printf 'TARGETS\nUTF8_STRING\ntext/plain;charset=utf-8\n'; exit 0; } ;&
+    *) echo "xclip: only text can be copied while the Linux display is off" >&2; exit 1 ;;
+esac
+if [[ $mode == out ]]; then
+    # The display gives both selections the synced text, so either name reads it.
+    if [[ $trim ]]; then text=$(dither paste) || exit 1; printf '%s' "$text"; exit; fi
+    exec dither paste
+fi
+if [[ $selection != c* ]]; then
+    # A selection is not a copy: with the display on it doesn't reach the phone either.
+    echo "xclip: the Linux display is off; use -selection clipboard to copy to the phone" >&2
+    exit 1
+fi
+if [[ $trim ]]; then
+    text=$(cat -- "${files[@]}") || exit 1
+    printf '%s' "$text" | dither copy -
+else
+    cat -- "${files[@]}" | dither copy -
+fi

@@ -441,6 +441,8 @@ class RfbClient(
                 extClipboard = true
                 enqueue(K_PLAIN, 0, ByteBuffer.allocate(16).put(6).put(0).putShort(0).putInt(-8)
                     .putInt(CLIP_CAPS or CLIP_REQUEST or CLIP_NOTIFY or CLIP_PROVIDE or CLIP_TEXT).putInt(MAX_CLIP).array())
+                // Text sent before now went as Latin-1, or not at all.
+                if (localClipboard != null) enqueue(K_PLAIN, 0, clipAction(CLIP_NOTIFY))
             }
             flags and CLIP_NOTIFY != 0 -> if (flags and CLIP_TEXT != 0) enqueue(K_PLAIN, 0, clipAction(CLIP_REQUEST))
             flags and CLIP_REQUEST != 0 -> localClipboard?.let { if (flags and CLIP_TEXT != 0) enqueue(K_PLAIN, 0, clipProvide(it)) }
@@ -453,7 +455,7 @@ class RfbClient(
         ByteBuffer.allocate(12).put(6).put(0).putShort(0).putInt(-4).putInt(action or CLIP_TEXT).array()
 
     private fun clipProvide(text: String): ByteArray {
-        val utf8 = (text.replace("\n", "\r\n") + "\u0000").toByteArray(Charsets.UTF_8)
+        val utf8 = (text.replace("\r\n", "\n").replace("\n", "\r\n") + "\u0000").toByteArray(Charsets.UTF_8)
         val plain = ByteBuffer.allocate(4 + utf8.size).putInt(utf8.size).put(utf8).array()
         val d = Deflater()
         d.setInput(plain)

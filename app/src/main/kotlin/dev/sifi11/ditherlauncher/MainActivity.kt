@@ -37,6 +37,12 @@ class MainActivity : ComponentActivity() {
         DitherApp.instance.widgets.start()
     }
 
+    // Android lets the launcher read the clipboard only while one of its windows has the focus.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) DitherApp.instance.clipboard.check()
+    }
+
     override fun onStop() {
         DitherApp.instance.widgets.stop()
         super.onStop()

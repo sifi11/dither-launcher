@@ -1,6 +1,5 @@
 package dev.sifi11.ditherlauncher.display
 
-import android.content.Context
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.util.Log
@@ -55,7 +54,7 @@ data class LinuxWindow(
  * The Linux display: an Xvnc server in Ubuntu with openbox, and our RFB connection to it over a
  * private unix socket. Linux GUI apps draw there; [FramebufferView] shows it.
  */
-class Display(private val context: Context, private val linux: Linux, private val scope: CoroutineScope, private val saver: () -> Boolean) {
+class Display(private val linux: Linux, private val scope: CoroutineScope, private val saver: () -> Boolean) {
     private val _state = MutableStateFlow<DisplayState>(DisplayState.Stopped)
     val state: StateFlow<DisplayState> = _state.asStateFlow()
 
@@ -63,6 +62,9 @@ class Display(private val context: Context, private val linux: Linux, private va
         private set
     /** Whoever draws the framebuffer; set by the view while it's on screen. */
     @Volatile var sink: RfbListener? = null
+    /** Told on the main thread when the display is up, and when a Linux app copies text. */
+    var onConnected: () -> Unit = {}
+    var onCopied: (String) -> Unit = {}
     private val viewers = HashSet<Any>()
     private var server: Process? = null
     @Volatile private var hold: Holds.Hold? = null
@@ -185,6 +187,7 @@ class Display(private val context: Context, private val linux: Linux, private va
                 buttons = 0
                 syncPointer(width, height)
                 sink?.onConnected(width, height, name)
+                scope.launch { this@Display.onConnected() }
             }
             override fun onResize(width: Int, height: Int) {
                 syncPointer(width, height)
@@ -203,10 +206,7 @@ class Display(private val context: Context, private val linux: Linux, private va
                 sink?.onCursorPos(x, y)
             }
             override fun onClipboard(text: String) {
-                scope.launch {
-                    context.getSystemService(android.content.ClipboardManager::class.java)
-                        .setPrimaryClip(android.content.ClipData.newPlainText("Linux", text))
-                }
+                scope.launch { onCopied(text) }
             }
             override fun onDisconnected(cause: Throwable?) {
                 sink?.onDisconnected(cause)

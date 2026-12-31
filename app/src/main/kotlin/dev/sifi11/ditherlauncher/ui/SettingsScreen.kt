@@ -252,6 +252,12 @@ private fun LinuxSettings(app: DitherApp, navigator: Navigator) {
         }
         item { Toggle("Trackpad mode", "Drag to move a cursor instead of touching directly", s.displayTrackpad) { s.displayTrackpad = it } }
         item { Toggle("Linux apps in their own windows", "Each Linux app opens as its own app, with a card in Recents. Off: they share the Linux display.", s.linuxAppWindows) { s.linuxAppWindows = it } }
+        item {
+            Toggle("Sync clipboard", "Copy on Android and paste in Linux, or the other way round. Every Linux program can read what you copy, except passwords marked as sensitive.", s.clipboardSync) {
+                s.clipboardSync = it
+                app.clipboard.switched()
+            }
+        }
 
         item { SectionHeader("In the background") }
         item {
