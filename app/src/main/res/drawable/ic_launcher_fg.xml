@@ -1,5 +1,5 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- An 8x8 Bayer ramp falling off to the right, inside the safe zone. -->
-    <path android:fillColor="#E6EAF0" android:pathData="M30,30h6v6h-6zM42,30h6v6h-6zM54,30h6v6h-6zM66,30h6v6h-6zM36,36h6v6h-6zM48,36h6v6h-6zM60,36h6v6h-6zM30,42h6v6h-6zM42,42h6v6h-6zM54,42h6v6h-6zM36,48h6v6h-6zM48,48h6v6h-6zM30,54h6v6h-6zM42,54h6v6h-6zM36,60h6v6h-6zM30,66h6v6h-6zM30,36h6v6h-6zM30,48h6v6h-6zM30,60h6v6h-6zM36,42h6v6h-6zM36,54h6v6h-6zM42,36h6v6h-6zM36,30h6v6h-6zM48,30h6v6h-6z" />
-    <path android:fillColor="#A9C1D9" android:pathData="M60,60h18v18h-18z" />
+    <!-- A house for the home screen, its roof falling off to the right in Bayer cells, with a terminal prompt for the Linux inside. -->
+    <path android:fillColor="#E6EAF0" android:pathData="M49,29h10v5h-10zM44,34h20v5h-20zM39,39h20v5h-20zM64,39h5v5h-5zM34,44h20v5h-20zM59,44h5v5h-5zM69,44h5v5h-5zM29,49h20v5h-20zM54,49h5v5h-5zM64,49h5v5h-5zM74,49h5v5h-5z" />
+    <path android:fillColor="#A9C1D9" android:pathData="M34,54h40v5h-40zM34,59h5v5h-5zM44,59h30v5h-30zM34,64h10v5h-10zM49,64h25v5h-25zM34,69h5v5h-5zM44,69h10v5h-10zM64,69h10v5h-10zM34,74h40v5h-40z" />
 </vector>
